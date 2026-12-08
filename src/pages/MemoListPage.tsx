@@ -128,6 +128,16 @@ function getMemoPreviewFragments(memo: MemoWithEntries): MemoPreviewFragment[] {
 type MemoListViewMode = "all" | "tags";
 
 const MEMO_LIST_VIEW_STORAGE_KEY = "kakidas.memo-list-view";
+const MEMO_FAVORITES_STORAGE_KEY = "kakidas.memo-favorites";
+
+function readFavoriteMemoIds(): Set<string> {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(MEMO_FAVORITES_STORAGE_KEY) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 const MEMO_LIST_COLLAPSED_TAGS_STORAGE_KEY = "kakidas.memo-list-collapsed-tags";
 
 function readMemoListViewMode(): MemoListViewMode {
@@ -221,6 +231,30 @@ export function MemoListPage() {
     readMemoListViewMode,
   );
   const [searchQuery, setSearchQuery] = useState("");
+  // お気に入りは端末ごとの表示設定。本文・更新日時・クラウドの状態は変えない。
+  const [favoriteMemoIds, setFavoriteMemoIds] = useState<Set<string>>(readFavoriteMemoIds);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === MEMO_FAVORITES_STORAGE_KEY || event.key === null) {
+        setFavoriteMemoIds(readFavoriteMemoIds());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const toggleFavoriteMemo = (memoId: string) => {
+    const next = new Set(favoriteMemoIds);
+    if (next.has(memoId)) next.delete(memoId);
+    else next.add(memoId);
+    setFavoriteMemoIds(next);
+    try {
+      window.localStorage.setItem(MEMO_FAVORITES_STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      setNotice("お気に入りを端末に保存できませんでした。この画面では反映しています。");
+    }
+  };
   const [collapsedTagKeys, setCollapsedTagKeys] = useState<Set<string>>(
     readCollapsedMemoTagKeys,
   );
@@ -427,12 +461,14 @@ export function MemoListPage() {
 
   const sortedMemos = useMemo(() => {
     return [...memos].sort((left, right) => {
+      const favoritePriority = Number(favoriteMemoIds.has(right.id)) - Number(favoriteMemoIds.has(left.id));
+      if (favoritePriority !== 0) return favoritePriority;
       const primary = memoSortMode === "created_desc"
         ? right.created_at.localeCompare(left.created_at)
         : right.updated_at.localeCompare(left.updated_at);
       return primary || right.updated_at.localeCompare(left.updated_at);
     });
-  }, [memoSortMode, memos]);
+  }, [favoriteMemoIds, memoSortMode, memos]);
 
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase("ja-JP");
 
@@ -447,10 +483,16 @@ export function MemoListPage() {
     });
   }, [memoSearchTexts, normalizedSearchQuery, sortedMemos]);
 
+  const visibleFavorites = useMemo(
+    () => visibleMemos.filter((memo) => favoriteMemoIds.has(memo.id)),
+    [favoriteMemoIds, visibleMemos],
+  );
+
   const tagGroups = useMemo(() => {
     const grouped = new Map<string, MemoListItem[]>();
 
     for (const memo of visibleMemos) {
+      if (favoriteMemoIds.has(memo.id)) continue;
       const key = getMemoTagKey(memo.tag) || "__untagged__";
       const current = grouped.get(key) ?? [];
       current.push(memo);
@@ -480,14 +522,14 @@ export function MemoListPage() {
     }
 
     return groups;
-  }, [tagSummaries, visibleMemos]);
+  }, [favoriteMemoIds, tagSummaries, visibleMemos]);
 
   // 「全選択」は画面に表示されているメモだけ。折りたたみ済みのタグは対象外。
   const selectableMemos = useMemo(
     () => viewMode === "tags"
-      ? tagGroups.filter((group) => !collapsedTagKeys.has(group.key)).flatMap((group) => group.memos)
+      ? [...visibleFavorites, ...tagGroups.filter((group) => !collapsedTagKeys.has(group.key)).flatMap((group) => group.memos)]
       : visibleMemos,
-    [collapsedTagKeys, tagGroups, viewMode, visibleMemos],
+    [collapsedTagKeys, tagGroups, viewMode, visibleFavorites, visibleMemos],
   );
   const allVisibleSelected = selectableMemos.length > 0 &&
     selectableMemos.every((memo) => selectedMemoIds.has(memo.id));
@@ -917,6 +959,7 @@ export function MemoListPage() {
 
   const renderMemoCard = (memo: MemoListItem) => {
     const selected = selectedMemoIds.has(memo.id);
+    const favorite = favoriteMemoIds.has(memo.id);
     const cloudAction = getCloudAction(memo.sync_meta.cloud_state);
     const preview = (memoPreviews.get(memo.id) ?? [])[0] ?? null;
 
@@ -936,7 +979,7 @@ export function MemoListPage() {
               {selected ? "✓" : ""}
             </span>
             <span className="memo-card__details">
-              <strong>{memo.title}</strong>
+              <strong>{favorite ? "★ " : ""}{memo.title}</strong>
               {memo.tag ? <span className="memo-card__tag">#{memo.tag}</span> : null}
               <span>
                 単語 {memo.entry_counts.word}件 ／ 文 {memo.entry_counts.sentence}件 ／ 段落 {memo.entry_counts.paragraph}件
@@ -980,6 +1023,17 @@ export function MemoListPage() {
           </Link>
         ) : (
           <div className="memo-card__actions">
+            <button
+              type="button"
+              className="memo-card-menu__trigger"
+              aria-pressed={favorite}
+              aria-label={favorite ? `「${memo.title}」のお気に入りを解除` : `「${memo.title}」をお気に入りに追加`}
+              title={favorite ? "お気に入りを解除" : "お気に入りに追加（上部に固定）"}
+              onClick={() => toggleFavoriteMemo(memo.id)}
+              style={{ minWidth: 40, minHeight: 40, border: 0, background: "transparent", color: favorite ? "#c48a16" : "inherit", fontSize: "1.25rem", cursor: "pointer" }}
+            >
+              <span aria-hidden="true">{favorite ? "★" : "☆"}</span>
+            </button>
             <MemoCardMenu
               memoTitle={memo.title}
               tag={memo.tag}
@@ -1204,7 +1258,7 @@ export function MemoListPage() {
                 検索を解除
               </button>
             ) : (
-              <span>{viewMode === "tags" ? `${tagGroups.length}グループ` : MEMO_SORT_MODE_LABEL[memoSortMode]}</span>
+              <span>{viewMode === "tags" ? `${tagGroups.length + (visibleFavorites.length ? 1 : 0)}グループ` : MEMO_SORT_MODE_LABEL[memoSortMode]}</span>
             )}
           </div>
         </section>
@@ -1260,6 +1314,17 @@ export function MemoListPage() {
         </section>
       ) : viewMode === "tags" ? (
         <div className="memo-tag-groups" aria-label="タグ別のメモ">
+          {visibleFavorites.length > 0 ? (
+            <section className="memo-tag-group" aria-label="お気に入り">
+              <div className="memo-tag-group__header">
+                <span className="memo-tag-group__name">★ お気に入り</span>
+                <span className="memo-tag-group__count">{visibleFavorites.length}</span>
+              </div>
+              <ul className={`memo-list ${isSelectionMode ? "memo-list--selecting" : ""}`}>
+                {visibleFavorites.map(renderMemoCard)}
+              </ul>
+            </section>
+          ) : null}
           {tagGroups.map((group) => {
             const collapsed = collapsedTagKeys.has(group.key);
 
