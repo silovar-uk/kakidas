@@ -1,4 +1,4 @@
-import { useConditionalFormat, formatVariables, formatFlags } from "./ConditionalFormat";
+import { useConditionalFormat, formatVariables, formatFlags, hasFormatTextSelection } from "./ConditionalFormat";
 import { resolveFormat } from "../lib/conditionalFormat.js";
 import { HeadingColorPicker } from "./HeadingColorPicker";
 import { headingColorHex } from "../lib/headingColor.js";
@@ -828,7 +828,7 @@ export function EntryItem({
               <h3
                 className="entry-item__heading entry-item__heading--click cf-paragraph-target"
                 data-cf={formatFlags(headingFormat)} style={headingStyle}
-                onClick={disabled ? undefined : beginHeadingEdit}
+                onClick={disabled ? undefined : event => { if(!hasFormatTextSelection(event.currentTarget)) beginHeadingEdit(); }}
                 title="見出しを編集"
               >
                 {entry.heading}

@@ -1,0 +1,53 @@
+// Isolated browser context. Never reads or edits real user data.
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const browser=await chromium.launch();
+try {
+  const context=await browser.newContext({viewport:{width:1366,height:768},locale:"ja-JP"});
+  const page=await context.newPage();
+  await page.goto(process.env.BASE_URL||"http://127.0.0.1:4173/");
+  await page.getByRole("button",{name:/新しいメモ/}).first().click();
+  await page.waitForURL(/\/memos\//);
+  await page.keyboard.press("Control+Shift+1");
+  const pending=page.locator(".outline__edit--pending");
+  await pending.fill("仮説：テスト");
+  await pending.press("Enter");
+  const row=page.locator(".outline__item[data-outline-id]").filter({hasText:"仮説：テスト"}).first();
+  await row.waitFor();
+  const trigger=page.getByRole("button",{name:"アウトライン行の色分けルールを追加"});
+  await trigger.click();
+  let dialog=page.getByRole("dialog",{name:"言葉で色分け"});
+  await dialog.getByRole("textbox",{name:"この言葉を含む行"}).fill("仮説");
+  await dialog.getByRole("button",{name:"青でルールを追加"}).click();
+  assert.match(await dialog.getByRole("status").textContent(),/仮説/);
+  assert.equal(await row.getAttribute("data-cf"),"backgroundColor");
+  await dialog.getByLabel("一括登録").check();
+  await dialog.getByRole("textbox",{name:"この言葉を含む行"}).fill("推測、想定、未検証");
+  await dialog.getByRole("button",{name:"橙でルールを追加"}).click();
+  assert.match(await dialog.getByRole("status").textContent(),/3語/);
+  await dialog.getByText("書式セットを適用").click();
+  await dialog.locator(".cf-preset").filter({hasText:"論証（トゥールミン）"}).getByRole("button",{name:"適用"}).click();
+  assert.match(await dialog.getByRole("status").textContent(),/トゥールミン/);
+  await dialog.getByRole("button",{name:"閉じる",exact:true}).last().click();
+  await row.focus();
+  await page.keyboard.press("Control+Alt+F");
+  dialog=page.getByRole("dialog",{name:"言葉で色分け"});
+  await dialog.getByRole("textbox",{name:"この言葉を含む行"}).fill("キーボード");
+  await dialog.getByRole("textbox",{name:"この言葉を含む行"}).press("Alt+3");
+  assert.match(await dialog.getByRole("status").textContent(),/キーボード/);
+  await dialog.getByRole("button",{name:"閉じる",exact:true}).last().click();
+  await row.locator(".outline__content").evaluate(el=>{
+    const text=el.querySelector("span")?.firstChild??el.firstChild;
+    const range=document.createRange();range.setStart(text,0);range.setEnd(text,2);
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+  });
+  const palette=page.getByRole("group",{name:"選択した言葉を色分け"});
+  await palette.getByRole("button",{name:"緑の背景色で登録"}).click();
+  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem("kakidas.conditional-format.v1")));
+  assert.equal(stored.find(r=>r.keyword==="仮説").style.backgroundColor,"#dff2e6");
+  for(const keyword of ["推測","想定","未検証","主張","根拠","論拠","キーボード"])assert.ok(stored.some(r=>r.keyword===keyword),keyword);
+  await page.reload();await row.waitFor();assert.equal(await row.getAttribute("data-cf"),"backgroundColor");
+  console.log("OK conditional format quick add, bulk, presets, keyboard, selection and reload");
+  await context.close();
+}finally{await browser.close();}

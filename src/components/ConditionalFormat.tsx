@@ -38,13 +38,13 @@ export function ConditionalFormatProvider({children}:{children:ReactNode}) {
   useEffect(()=>{
     const shortcut=(event:KeyboardEvent)=>{
       if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||event.getModifierState("AltGraph")||info||
-        !(event.ctrlKey||event.metaKey)||!event.shiftKey||event.altKey||event.code!=="KeyY"||
+        !(event.ctrlKey||event.metaKey)||event.shiftKey||!event.altKey||event.code!=="KeyF"||
         document.querySelector('dialog[open], [aria-modal="true"]'))return;
       const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
       const selected=readFormatSelection();
       const column=selected?.column??active?.closest<HTMLElement>("[data-cf-memo]")??Array.from(document.querySelectorAll<HTMLElement>("[data-cf-memo]")).find(el=>el.getClientRects().length&&!el.classList.contains("entry-column--collapsed"));
       const memoId=column?.dataset.cfMemo;
-      if(!memoId)return;
+      if(!column||!memoId)return;
       event.preventDefault();event.stopPropagation();
       setInfo({memoId,target:selected?.target??formatTargetFor(active)??(column.classList.contains("entry-column--paragraph")?"paragraphHeading":"outline"),focus:active,keyword:selected?.keyword});
     };
@@ -76,7 +76,7 @@ export function FormatMenuItem({memoId,target,onClose}:{memoId:string;target:For
 }
 export function FormatQuickButton({memoId,target}:{memoId:string;target:FormatTarget}) {
   const {open}=useConditionalFormat();
-  return <button type="button" className="cf-quick-trigger" aria-keyshortcuts="Control+Shift+Y Meta+Shift+Y" aria-label={`${targetLabels[target]}の色分けルールを追加`} title="色分けルールを追加（Ctrl/⌘ + Shift + Y）" onClick={e=>open({memoId,target,focus:e.currentTarget})}>
+  return <button type="button" className="cf-quick-trigger" aria-keyshortcuts="Control+Alt+F Meta+Alt+F" aria-label={`${targetLabels[target]}の色分けルールを追加`} title="色分けルールを追加（Ctrl/⌘ + Alt + F）" onClick={e=>open({memoId,target,focus:e.currentTarget})}>
     <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="2" fill="#a03932"/><rect x="3" y="13" width="8" height="7" rx="2" fill="#285b98"/><rect x="13" y="4" width="8" height="7" rx="2" fill="#28664c"/><path d="M17 14v6m-3-3h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
     <span className="cf-quick-trigger-label">色分け</span>
   </button>;
@@ -107,6 +107,10 @@ function formatTargetFor(element:Element|null):FormatTarget|null {
   if(element?.closest(".entry-column--sentence"))return "outline";
   if(element?.closest(".entry-column--paragraph"))return "paragraphHeading";
   return null;
+}
+export function hasFormatTextSelection(element:HTMLElement):boolean {
+  const s=window.getSelection();
+  return Boolean(s&&!s.isCollapsed&&s.anchorNode&&s.focusNode&&element.contains(s.anchorNode)&&element.contains(s.focusNode)&&s.toString().trim());
 }
 function readFormatSelection():FormatSelection|null{
   const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
