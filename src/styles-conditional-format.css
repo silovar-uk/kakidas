@@ -80,3 +80,20 @@
 .cf-quick-chips .cf-preview-line { margin:0; padding:3px 6px; overflow-wrap:anywhere; min-width:0; }
 .cf-quick-chips small { font-size:10px; color:var(--color-ink-3,#777); }
 @media(max-width:600px) { .cf-quick-dialog .cf-scroll { padding:10px; } .cf-quick-options select { font-size:16px; } .cf-quick-dialog .cf-quick-palette button { min-height:44px; } }
+
+.cf-bulk-switch { margin-top:0; }
+.cf-quick-palette kbd { font:inherit; margin-left:2px; opacity:.55; }
+.cf-presets { margin:10px 0; border:1px solid var(--color-line-strong,#ddd); border-radius:8px; padding:8px; }
+.cf-presets summary { cursor:pointer; font-size:13px; font-weight:650; }
+.cf-preset { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 0; font-size:12px; }
+.cf-preset-chips { display:flex; flex-wrap:wrap; gap:3px; margin-top:4px; }
+.cf-preset-chips span { padding:2px 4px; border-radius:3px; }
+.cf-selection-palette { position:fixed; z-index:1100; width:min(288px,calc(100vw - 16px)); box-sizing:border-box; background:var(--color-sheet,#fff); color:var(--color-ink,#23211d); border:1px solid var(--color-line-strong,#ccc); border-radius:8px; box-shadow:0 4px 18px #0002; padding:5px 7px; }
+.cf-selection-title { display:flex; align-items:center; gap:6px; font-size:11px; }
+.cf-selection-title span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cf-selection-title button,.cf-selection-colors button,.cf-selection-notice button { background:transparent; border:0; color:inherit; padding:2px; cursor:pointer; }
+.cf-selection-colors { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; }
+.cf-selection-colors button { border:1px solid var(--color-line-strong,#ccc); border-radius:5px; min-height:28px; }
+.cf-selection-palette p { margin:3px 0; color:#a03932; font-size:11px; }
+.cf-selection-notice { position:fixed; z-index:1100; bottom:18px; right:12px; max-width:calc(100vw - 24px); background:var(--color-sheet,#fff); color:var(--color-ink,#23211d); box-shadow:0 3px 14px #0002; border:1px solid var(--color-line-strong,#ccc); border-radius:8px; padding:8px 12px; font-size:12px; display:flex; gap:8px; align-items:center; }
+@media(pointer:coarse) { .cf-selection-colors button { min-height:38px; } }

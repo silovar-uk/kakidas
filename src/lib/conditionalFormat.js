@@ -73,3 +73,19 @@ export function upsertQuickFormat(rules, {id, keyword, memoId, target, property,
     keyword:String(keyword).trim(),caseSensitive:false,style:{...match?.style,[property]:color}};
   return [updated,...rules.filter(r=>r.id!==updated.id)];
 }
+
+/** Delimiters are opt-in, so a literal phrase may still include punctuation. */
+export function splitQuickKeywords(text, bulk = false) {
+  const values = bulk ? String(text).split(/[、,，;；\n\r]+/) : [String(text)];
+  const seen = new Set();
+  return values.map(s=>s.trim()).filter(s=>{
+    const key=s.normalize("NFKC").toLowerCase();
+    if(!key || seen.has(key))return false;
+    seen.add(key);return true;
+  });
+}
+/** Stage all updates before the caller writes once. A failed batch changes nothing. */
+export function applyQuickBatch(rules, inputs) {
+  if (!inputs.length) return [...rules];
+  return inputs.reduce((current,input)=>upsertQuickFormat(current,input),[...rules]);
+}

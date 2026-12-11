@@ -1259,6 +1259,7 @@ export function EntryColumn({
         isCollapsed ? "entry-column--collapsed" : ""
       }`}
       aria-labelledby={`${kind}-heading`}
+      data-cf-memo={kind==="word"?undefined:memoId}
       data-display-mode={displayMode}
       data-order-locked={isTagOrderLocked}
     >
