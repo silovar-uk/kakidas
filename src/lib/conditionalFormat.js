@@ -55,3 +55,21 @@ export function resolveFormat(rules, text, target, memoId) {
   }
   return result;
 }
+
+/** Quick add: exact normalized duplicate in the same scope/target is updated, not duplicated.
+ * Put the touched rule first so a freshly chosen style actually wins within its scope.
+ * Keep advanced conditions and the other style properties intact. */
+export function upsertQuickFormat(rules, {id, keyword, memoId, target, property, color}) {
+  const key = String(keyword ?? "").normalize("NFKC").trim().toLowerCase();
+  if (!key || String(keyword).trim().length > 200 || !isHexColor(color) ||
+      !["backgroundColor","color","borderColor"].includes(property) ||
+      !targets.includes(target) || !(memoId === null || (typeof memoId === "string" && memoId))) {
+    throw new Error("キーワード・色・対象を確認してください。");
+  }
+  const match = rules.find(r=>r.memoId===memoId && r.target===target && r.operator==="contains" &&
+    !r.caseSensitive && r.keyword.normalize("NFKC").trim().toLowerCase()===key);
+  if (!match && rules.length>=200) throw new Error("ルールは端末全体で200件までです。");
+  const updated = {id:match?.id ?? id, enabled:true, memoId,target,operator:"contains",
+    keyword:String(keyword).trim(),caseSensitive:false,style:{...match?.style,[property]:color}};
+  return [updated,...rules.filter(r=>r.id!==updated.id)];
+}

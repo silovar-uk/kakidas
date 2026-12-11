@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FORMAT_STORAGE_KEY, normalizeFormatRules, resolveFormat, type FormatRule, type FormatStyle, type FormatTarget, type FormatOperator } from "../lib/conditionalFormat.js";
+import { FORMAT_STORAGE_KEY, normalizeFormatRules, resolveFormat, upsertQuickFormat, type QuickFormatProperty, type FormatRule, type FormatStyle, type FormatTarget, type FormatOperator } from "../lib/conditionalFormat.js";
 
 const targetLabels: Record<FormatTarget,string> = {outline:"アウトライン行",paragraphHeading:"段落見出し",paragraphBody:"段落本文"};
 const operatorLabels: Record<FormatOperator,string> = {contains:"含む",startsWith:"から始まる",equals:"と完全一致",notContains:"含まない"};
 const palette = ["#a03932","#95500c","#78600b","#28664c","#285b98","#754b97","#64748b"];
 const colorFields = [["backgroundColor","背景色","#fff3d6"],["color","文字色","#285b98"],["borderColor","左罫線","#a03932"]] as const;
-type DialogInfo = {memoId:string; target:FormatTarget; focus:HTMLElement|null};
+type DialogInfo = {memoId:string; target:FormatTarget; focus:HTMLElement|null; mode?:"quick"|"advanced"};
 type Context = {rules:FormatRule[]; open:(info:DialogInfo)=>void};
 const FormatContext = createContext<Context>({rules:[],open:()=>{}});
 export const useConditionalFormat = () => useContext(FormatContext);
@@ -33,7 +33,12 @@ export function ConditionalFormatProvider({children}:{children:ReactNode}) {
   const close = () => { const focus = info?.focus; setInfo(null); requestAnimationFrame(()=>{ if(focus?.isConnected) focus.focus({preventScroll:true}); }); };
   return <FormatContext.Provider value={context}>
     {children}
-    {info && <FormatDialog info={info} rules={rules} onClose={close} onSave={next=>{
+    {info && info.mode !== "advanced" && <QuickFormatDialog info={info} rules={rules} onClose={close} onAdvanced={()=>setInfo({...info,mode:"advanced"})} onAdd={input=>{
+      const next=upsertQuickFormat(readRules(),{...input,id:crypto.randomUUID()});
+      localStorage.setItem(FORMAT_STORAGE_KEY,JSON.stringify(next));
+      setRules(next);
+    }}/>}
+    {info && info.mode === "advanced" && <FormatDialog info={info} rules={rules} onClose={close} onSave={next=>{
       // Keep other memo-specific rules, which are not editable in this dialog.
       const others = readRules().filter(r=>r.memoId !== null && r.memoId !== info.memoId);
       const all = [...next,...others];
@@ -51,6 +56,74 @@ export function FormatMenuItem({memoId,target,onClose}:{memoId:string;target:For
     onClose(); open({memoId,target,focus});
   }}>条件付き書式</button>;
 }
+export function FormatQuickButton({memoId,target}:{memoId:string;target:FormatTarget}) {
+  const {open}=useConditionalFormat();
+  return <button type="button" className="cf-quick-trigger" aria-label={`${targetLabels[target]}の色分けルールを追加`} title="色分けルールを追加" onClick={e=>open({memoId,target,focus:e.currentTarget})}>
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="2" fill="#a03932"/><rect x="3" y="13" width="8" height="7" rx="2" fill="#285b98"/><rect x="13" y="4" width="8" height="7" rx="2" fill="#28664c"/><path d="M17 14v6m-3-3h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+    <span className="cf-quick-trigger-label">色分け</span>
+  </button>;
+}
+
+const quickPalette=[
+  {name:"赤",ink:"#a03932",wash:"#fce5e3"},
+  {name:"橙",ink:"#95500c",wash:"#ffead2"},
+  {name:"黄",ink:"#78600b",wash:"#fff3c4"},
+  {name:"緑",ink:"#28664c",wash:"#dff2e6"},
+  {name:"青",ink:"#285b98",wash:"#e0edff"},
+  {name:"紫",ink:"#754b97",wash:"#efe4fa"},
+  {name:"灰",ink:"#64748b",wash:"#e9edf2"},
+];
+type QuickInput={keyword:string;memoId:string|null;target:FormatTarget;property:QuickFormatProperty;color:string};
+const propertyLabels:Record<QuickFormatProperty,string>={backgroundColor:"背景",color:"文字",borderColor:"左罫線"};
+function QuickFormatDialog({info,rules,onClose,onAdvanced,onAdd}:{info:DialogInfo;rules:FormatRule[];onClose:()=>void;onAdvanced:()=>void;onAdd:(input:QuickInput)=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const input=useRef<HTMLInputElement>(null);
+  const [keyword,setKeyword]=useState("");
+  const [property,setProperty]=useState<QuickFormatProperty>("backgroundColor");
+  const [target,setTarget]=useState<FormatTarget>(info.target);
+  const [memoOnly,setMemoOnly]=useState(false);
+  const [lastColor,setLastColor]=useState(4);
+  const [custom,setCustom]=useState<string|null>(null);
+  const [status,setStatus]=useState("");
+  const [error,setError]=useState("");
+  const composing=useRef(false);
+  useEffect(()=>{const el=dialog.current;if(el&&!el.open)el.showModal();input.current?.focus();return()=>{if(el?.open)el.close();};},[]);
+  const colorAt=(index:number)=>property==="backgroundColor"?quickPalette[index].wash:quickPalette[index].ink;
+  const currentColor=custom??colorAt(lastColor);
+  const add=(color:string,index?:number)=>{
+    if(!keyword.trim()||composing.current)return;
+    setError("");
+    try{
+      onAdd({keyword,memoId:memoOnly?info.memoId:null,target,property,color});
+      if(index!==undefined){setLastColor(index);setCustom(null);}
+      setStatus(`「${keyword.trim()}」の${propertyLabels[property]}色を設定しました`);
+      setKeyword("");input.current?.focus();
+    }catch(cause){setError(cause instanceof Error?cause.message:"設定を保存できませんでした。");}
+  };
+  const visibleRules=rules.filter(r=>r.target===target&&(r.memoId===null||r.memoId===info.memoId));
+  const preview:FormatStyle={[property]:currentColor};
+  return <dialog ref={dialog} className="cf-dialog cf-quick-dialog" aria-labelledby="cf-quick-title" onCancel={e=>{e.preventDefault();onClose();}}>
+    <header className="cf-header"><div><h2 id="cf-quick-title">言葉で色分け</h2><p>言葉を書いて、色を押すだけ。</p></div><button type="button" onClick={onClose} aria-label="閉じる">×</button></header>
+    <div className="cf-scroll">
+      <form className="cf-quick-form" onSubmit={e=>{e.preventDefault();add(currentColor);}}>
+        <label htmlFor="cf-quick-keyword" className="cf-quick-label">この言葉を含む行</label>
+        <input id="cf-quick-keyword" ref={input} type="text" maxLength={200} placeholder="例：仮説、TODO、結論" value={keyword} onChange={e=>setKeyword(e.target.value)} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={e=>{if(e.key==="Enter"&&(e.nativeEvent.isComposing||composing.current||e.keyCode===229))e.preventDefault();}}/>
+        <div className="cf-quick-segments" role="group" aria-label="色をつける場所">{(Object.keys(propertyLabels) as QuickFormatProperty[]).map(key=><button type="button" key={key} aria-pressed={property===key} onClick={()=>{setProperty(key);setCustom(null);}}>{propertyLabels[key]}</button>)}</div>
+        <div className="cf-quick-palette" role="group" aria-label="色を選んで即追加">{quickPalette.map((c,i)=><button type="button" key={c.name} disabled={!keyword.trim()} title={`${c.name}で追加`} aria-label={`${c.name}でルールを追加`} onClick={()=>add(colorAt(i),i)}><span className="cf-quick-swatch" style={{backgroundColor:c.wash,color:c.ink,borderColor:c.ink}}>{property==="color"?"Aa":property==="borderColor"?"▎":"●"}</span><small>{c.name}</small></button>)}</div>
+        <div className="cf-quick-extra"><label className="cf-quick-custom">自由色<input type="color" aria-label="自由色" value={currentColor} onChange={e=>setCustom(e.target.value)}/></label><button type="submit" className="primary-button" disabled={!keyword.trim()}>追加 <span aria-hidden="true">↵</span></button></div>
+        <div className="cf-preview-line cf-quick-preview" data-cf={formatFlags(preview)} style={formatVariables(preview)}>{keyword.trim()||"キーワード"}：こんな風に表示されます</div>
+      </form>
+      <div className="cf-quick-options"><label>対象 <select aria-label="適用対象" value={target} onChange={e=>setTarget(e.target.value as FormatTarget)}>{Object.entries(targetLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><label><input type="checkbox" checked={memoOnly} onChange={e=>setMemoOnly(e.target.checked)}/> このメモだけ</label></div>
+      <p className="cf-hint">既定は全メモ・部分一致。色を押すか Enter で即保存。同じ条件は更新されます。</p>
+      <p className="cf-quick-status" role="status">{status}</p>{error&&<p role="alert" className="cf-quick-error">{error}</p>}
+      <div className="cf-quick-list"><div className="cf-preview-head"><strong>登録済み {visibleRules.length}件</strong><button type="button" onClick={onAdvanced}>詳細設定・編集 ›</button></div>
+      {visibleRules.length===0?<p className="cf-empty">まだルールはありません。</p>:<div className="cf-quick-chips">{visibleRules.map(r=><button type="button" key={r.id} title="この言葉を入力欄へ" onClick={()=>{setKeyword(r.keyword);setMemoOnly(r.memoId!==null);input.current?.focus();}}><span className="cf-preview-line" data-cf={r.enabled?formatFlags(r.style):undefined} style={r.enabled?formatVariables(r.style):undefined}>{r.keyword}</span>{!r.enabled&&<small>OFF</small>}{r.operator!=="contains"&&<small>{operatorLabels[r.operator]}</small>}{r.caseSensitive&&<small>Aa</small>}{r.memoId!==null&&<small>このメモ</small>}</button>)}</div>}
+      </div>
+    </div>
+    <footer className="cf-footer"><button type="button" onClick={onClose}>閉じる</button></footer>
+  </dialog>;
+}
+
 function FormatDialog({info,rules,onClose,onSave}:{info:DialogInfo;rules:FormatRule[];onClose:()=>void;onSave:(rules:FormatRule[])=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft,setDraft] = useState(()=>rules.filter(r=>r.memoId===null||r.memoId===info.memoId));

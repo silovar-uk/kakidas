@@ -1,4 +1,4 @@
-import { FormatMenuItem } from "./ConditionalFormat";
+import { FormatMenuItem, FormatQuickButton } from "./ConditionalFormat";
 import { OutlineList, type OutlineHandle, type MobileOutlineToolbarState } from "./OutlineList";
 import { isNumberableEntry } from "../lib/outlineDisplay.js";
 import type { OutlinePasteItem } from "../lib/outlinePaste.js";
@@ -1318,6 +1318,7 @@ export function EntryColumn({
           >
             {openEntries.length}
           </span>
+          {kind !== "word" ? <FormatQuickButton memoId={memoId} target={kind === "sentence" ? "outline" : "paragraphHeading"}/> : null}
           <div className="entry-column__header-menu">
             <button type="button" className="entry-column__more" aria-label={`${ENTRY_KIND_LABEL[kind]}の操作`}
               aria-expanded={isHeaderMenuOpen} onClick={() => setIsHeaderMenuOpen(o => !o)}><MoreIcon /></button>
