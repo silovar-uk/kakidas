@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesFormat, normalizeFormatRules, resolveFormat } from "../src/lib/conditionalFormat.js";
+import { matchesFormat, normalizeFormatRules, resolveFormat, upsertQuickFormat, splitQuickKeywords, applyQuickBatch } from "../src/lib/conditionalFormat.js";
 const rule=(patch={})=>({id:"r",enabled:true,memoId:null,target:"outline",operator:"contains",keyword:"TODO",caseSensitive:false,style:{color:"#285b98"},...patch});
 test("literal, normalized matching; no empty or disabled matches",()=>{
   assert.equal(matchesFormat("ＴＯＤＯ：確認",rule()),true);
@@ -29,4 +29,34 @@ test("invalid stored data, duplicate IDs and unsafe colors are rejected",()=>{
   assert.deepEqual(normalizeFormatRules(null),[]);
   assert.deepEqual(normalizeFormatRules([null,rule({keyword:" "}),rule({style:{color:"url(x)"}})]),[]);
   assert.deepEqual(normalizeFormatRules([rule(),rule()]),[rule()]);
+});
+
+test("quick formatting creates an immediately effective rule and updates normalized duplicates",()=>{
+  const input={id:"quick",keyword:" ＴＯＤＯ ",memoId:null,target:"outline",property:"backgroundColor",color:"#fff3d6"};
+  const existing=[rule({id:"broad",keyword:"TO",style:{backgroundColor:"#000000"}}),rule({id:"r",style:{color:"#285b98"}})];
+  const next=upsertQuickFormat(existing,input);
+  assert.equal(next.length,2);
+  assert.equal(next[0].id,"r");
+  assert.deepEqual(resolveFormat(next,"TODO","outline","m"),{color:"#285b98",backgroundColor:"#fff3d6"});
+  const local=upsertQuickFormat(next,{...input,id:"local",memoId:"m",color:"#ffffff"});
+  assert.equal(local.length,3);
+  assert.equal(resolveFormat(local,"TODO","outline","m").backgroundColor,"#ffffff");
+  assert.equal(resolveFormat(local,"TODO","outline","other").backgroundColor,"#fff3d6");
+  assert.throws(()=>upsertQuickFormat(next,{...input,keyword:" "}));
+  assert.throws(()=>upsertQuickFormat(next,{...input,color:"url(x)"}));
+  assert.throws(()=>upsertQuickFormat(Array.from({length:200},(_,i)=>rule({id:String(i),keyword:"old"+i})),input));
+});
+
+test("bulk keyword parsing is explicit and normalized duplicates are removed",()=>{
+  assert.deepEqual(splitQuickKeywords("仮説、根拠"),["仮説、根拠"]);
+  assert.deepEqual(splitQuickKeywords("仮説、根拠, ＴＯＤＯ;todo；\n結論",true),["仮説","根拠","ＴＯＤＯ","結論"]);
+});
+test("batch updates are atomic in memory and preserve other rule properties",()=>{
+  const base=[rule({keyword:"仮説"})];
+  const input={id:"new",keyword:"仮説",memoId:null,target:"outline",property:"backgroundColor",color:"#fff3d6"};
+  const next=applyQuickBatch(base,[input,{...input,id:"second",keyword:"根拠"}]);
+  assert.equal(next.length,2);
+  assert.equal(resolveFormat(next,"仮説","outline","m").color,"#285b98");
+  assert.throws(()=>applyQuickBatch(base,[input,{...input,color:"invalid"}]));
+  assert.equal(base[0].style.backgroundColor,undefined);
 });

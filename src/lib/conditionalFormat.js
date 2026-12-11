@@ -55,3 +55,37 @@ export function resolveFormat(rules, text, target, memoId) {
   }
   return result;
 }
+
+/** Quick add: exact normalized duplicate in the same scope/target is updated, not duplicated.
+ * Put the touched rule first so a freshly chosen style actually wins within its scope.
+ * Keep advanced conditions and the other style properties intact. */
+export function upsertQuickFormat(rules, {id, keyword, memoId, target, property, color}) {
+  const key = String(keyword ?? "").normalize("NFKC").trim().toLowerCase();
+  if (!key || String(keyword).trim().length > 200 || !isHexColor(color) ||
+      !["backgroundColor","color","borderColor"].includes(property) ||
+      !targets.includes(target) || !(memoId === null || (typeof memoId === "string" && memoId))) {
+    throw new Error("キーワード・色・対象を確認してください。");
+  }
+  const match = rules.find(r=>r.memoId===memoId && r.target===target && r.operator==="contains" &&
+    !r.caseSensitive && r.keyword.normalize("NFKC").trim().toLowerCase()===key);
+  if (!match && rules.length>=200) throw new Error("ルールは端末全体で200件までです。");
+  const updated = {id:match?.id ?? id, enabled:true, memoId,target,operator:"contains",
+    keyword:String(keyword).trim(),caseSensitive:false,style:{...match?.style,[property]:color}};
+  return [updated,...rules.filter(r=>r.id!==updated.id)];
+}
+
+/** Delimiters are opt-in, so a literal phrase may still include punctuation. */
+export function splitQuickKeywords(text, bulk = false) {
+  const values = bulk ? String(text).split(/[、,，;；\n\r]+/) : [String(text)];
+  const seen = new Set();
+  return values.map(s=>s.trim()).filter(s=>{
+    const key=s.normalize("NFKC").toLowerCase();
+    if(!key || seen.has(key))return false;
+    seen.add(key);return true;
+  });
+}
+/** Stage all updates before the caller writes once. A failed batch changes nothing. */
+export function applyQuickBatch(rules, inputs) {
+  if (!inputs.length) return [...rules];
+  return inputs.reduce((current,input)=>upsertQuickFormat(current,input),[...rules]);
+}

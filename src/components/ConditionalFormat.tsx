@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FORMAT_STORAGE_KEY, normalizeFormatRules, resolveFormat, type FormatRule, type FormatStyle, type FormatTarget, type FormatOperator } from "../lib/conditionalFormat.js";
+import { FORMAT_STORAGE_KEY, normalizeFormatRules, resolveFormat, applyQuickBatch, splitQuickKeywords, type QuickFormatProperty, type FormatRule, type FormatStyle, type FormatTarget, type FormatOperator } from "../lib/conditionalFormat.js";
 
 const targetLabels: Record<FormatTarget,string> = {outline:"アウトライン行",paragraphHeading:"段落見出し",paragraphBody:"段落本文"};
 const operatorLabels: Record<FormatOperator,string> = {contains:"含む",startsWith:"から始まる",equals:"と完全一致",notContains:"含まない"};
 const palette = ["#a03932","#95500c","#78600b","#28664c","#285b98","#754b97","#64748b"];
 const colorFields = [["backgroundColor","背景色","#fff3d6"],["color","文字色","#285b98"],["borderColor","左罫線","#a03932"]] as const;
-type DialogInfo = {memoId:string; target:FormatTarget; focus:HTMLElement|null};
+type DialogInfo = {memoId:string; target:FormatTarget; focus:HTMLElement|null; mode?:"quick"|"advanced"; keyword?:string};
 type Context = {rules:FormatRule[]; open:(info:DialogInfo)=>void};
 const FormatContext = createContext<Context>({rules:[],open:()=>{}});
 export const useConditionalFormat = () => useContext(FormatContext);
@@ -30,10 +30,33 @@ export function ConditionalFormatProvider({children}:{children:ReactNode}) {
     return ()=>window.removeEventListener("storage",sync);
   },[]);
   const context = useMemo(()=>({rules,open:setInfo}),[rules]);
+  const commitBatch = (inputs:QuickInput[])=>{
+    const next=applyQuickBatch(readRules(),inputs.map(input=>({...input,id:crypto.randomUUID()})));
+    localStorage.setItem(FORMAT_STORAGE_KEY,JSON.stringify(next));
+    setRules(next);
+  };
+  useEffect(()=>{
+    const shortcut=(event:KeyboardEvent)=>{
+      if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||event.getModifierState("AltGraph")||info||
+        !(event.ctrlKey||event.metaKey)||event.shiftKey||!event.altKey||event.code!=="KeyF"||
+        document.querySelector('dialog[open], [aria-modal="true"]'))return;
+      const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
+      const selected=readFormatSelection();
+      const column=selected?.column??active?.closest<HTMLElement>("[data-cf-memo]")??Array.from(document.querySelectorAll<HTMLElement>("[data-cf-memo]")).find(el=>el.getClientRects().length&&!el.classList.contains("entry-column--collapsed"));
+      const memoId=column?.dataset.cfMemo;
+      if(!column||!memoId)return;
+      event.preventDefault();event.stopPropagation();
+      setInfo({memoId,target:selected?.target??formatTargetFor(active)??(column.classList.contains("entry-column--paragraph")?"paragraphHeading":"outline"),focus:active,keyword:selected?.keyword});
+    };
+    window.addEventListener("keydown",shortcut,true);
+    return()=>window.removeEventListener("keydown",shortcut,true);
+  },[info]);
   const close = () => { const focus = info?.focus; setInfo(null); requestAnimationFrame(()=>{ if(focus?.isConnected) focus.focus({preventScroll:true}); }); };
   return <FormatContext.Provider value={context}>
     {children}
-    {info && <FormatDialog info={info} rules={rules} onClose={close} onSave={next=>{
+    {!info && <SelectionFormatPalette onAdd={commitBatch} onOpen={setInfo}/>}
+    {info && info.mode !== "advanced" && <QuickFormatDialog info={info} rules={rules} onClose={close} onAdvanced={()=>setInfo({...info,mode:"advanced"})} onAdd={commitBatch}/>} 
+    {info && info.mode === "advanced" && <FormatDialog info={info} rules={rules} onClose={close} onSave={next=>{
       // Keep other memo-specific rules, which are not editable in this dialog.
       const others = readRules().filter(r=>r.memoId !== null && r.memoId !== info.memoId);
       const all = [...next,...others];
@@ -51,6 +74,158 @@ export function FormatMenuItem({memoId,target,onClose}:{memoId:string;target:For
     onClose(); open({memoId,target,focus});
   }}>条件付き書式</button>;
 }
+export function FormatQuickButton({memoId,target}:{memoId:string;target:FormatTarget}) {
+  const {open}=useConditionalFormat();
+  return <button type="button" className="cf-quick-trigger" aria-keyshortcuts="Control+Alt+F Meta+Alt+F" aria-label={`${targetLabels[target]}の色分けルールを追加`} title="色分けルールを追加（Ctrl/⌘ + Alt + F）" onClick={e=>open({memoId,target,focus:e.currentTarget})}>
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="2" fill="#a03932"/><rect x="3" y="13" width="8" height="7" rx="2" fill="#285b98"/><rect x="13" y="4" width="8" height="7" rx="2" fill="#28664c"/><path d="M17 14v6m-3-3h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+    <span className="cf-quick-trigger-label">色分け</span>
+  </button>;
+}
+
+const quickPalette=[
+  {name:"赤",ink:"#a03932",wash:"#fce5e3"},
+  {name:"橙",ink:"#95500c",wash:"#ffead2"},
+  {name:"黄",ink:"#78600b",wash:"#fff3c4"},
+  {name:"緑",ink:"#28664c",wash:"#dff2e6"},
+  {name:"青",ink:"#285b98",wash:"#e0edff"},
+  {name:"紫",ink:"#754b97",wash:"#efe4fa"},
+  {name:"灰",ink:"#64748b",wash:"#e9edf2"},
+];
+type QuickInput={keyword:string;memoId:string|null;target:FormatTarget;property:QuickFormatProperty;color:string};
+const propertyLabels:Record<QuickFormatProperty,string>={backgroundColor:"背景",color:"文字",borderColor:"左罫線"};
+
+const formatPresets:{name:string;items:[string,number][]}[]=[
+  {name:"論証（トゥールミン）",items:[["主張",5],["根拠",3],["論拠",4],["反証",0],["限定",2]]},
+  {name:"空雨傘",items:[["空：",4],["雨：",1],["傘：",3]]},
+  {name:"論点思考",items:[["問い",4],["仮説",1],["根拠",3],["結論",5],["TODO",0]]},
+];
+type FormatSelection={keyword:string;target:FormatTarget;column:HTMLElement;anchor:DOMRect;focus:HTMLElement|null};
+function formatTargetFor(element:Element|null):FormatTarget|null {
+  if(element?.closest(".outline__content,.outline__edit"))return "outline";
+  if(element?.closest(".entry-item__heading,.entry-item__paragraph-heading-input"))return "paragraphHeading";
+  if(element?.closest(".paragraph-markdown-card__body,.entry-item__paragraph-editor-stack textarea"))return "paragraphBody";
+  if(element?.closest(".entry-column--sentence"))return "outline";
+  if(element?.closest(".entry-column--paragraph"))return "paragraphHeading";
+  return null;
+}
+export function hasFormatTextSelection(element:HTMLElement):boolean {
+  const s=window.getSelection();
+  return Boolean(s&&!s.isCollapsed&&s.anchorNode&&s.focusNode&&element.contains(s.anchorNode)&&element.contains(s.focusNode)&&s.toString().trim());
+}
+function readFormatSelection():FormatSelection|null{
+  const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const editor=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement?active:null;
+  const eligible=".outline__content,.outline__edit,.entry-item__heading,.entry-item__paragraph-heading-input,.paragraph-markdown-card__body,.entry-item__paragraph-editor-stack textarea";
+  let source:Element|null=null,keyword="",anchor:DOMRect;
+  if(editor?.matches(eligible)&&editor.selectionStart!==null&&editor.selectionEnd!==null&&editor.selectionStart!==editor.selectionEnd){
+    source=editor;keyword=editor.value.slice(editor.selectionStart,editor.selectionEnd).trim();anchor=editor.getBoundingClientRect();
+  }else{
+    const selection=window.getSelection();
+    if(!selection||selection.isCollapsed||selection.rangeCount!==1)return null;
+    const range=selection.getRangeAt(0);
+    const start=(range.startContainer instanceof Element?range.startContainer:range.startContainer.parentElement)?.closest(eligible);
+    const end=(range.endContainer instanceof Element?range.endContainer:range.endContainer.parentElement)?.closest(eligible);
+    if(!start||start!==end)return null;
+    source=start;keyword=selection.toString().trim();anchor=range.getBoundingClientRect();
+  }
+  const column=source?.closest<HTMLElement>("[data-cf-memo]");
+  const target=formatTargetFor(source);
+  if(!column||!target||!keyword||keyword.length>200||/[\n\r]/.test(keyword)||anchor.width<=0||anchor.height<=0)return null;
+  return {keyword,target,column,anchor,focus:active};
+}
+function SelectionFormatPalette({onAdd,onOpen}:{onAdd:(inputs:QuickInput[])=>void;onOpen:(info:DialogInfo)=>void}){
+  const [selection,setSelection]=useState<FormatSelection|null>(null);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const dismissed=useRef("");
+  useEffect(()=>{
+    let frame=0;
+    const refresh=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        if(document.querySelector('dialog[open], [aria-modal="true"]')){setSelection(null);return;}
+        const next=readFormatSelection();
+        const signature=next?next.column.dataset.cfMemo+":"+next.target+":"+next.keyword:"";
+        if(!next){dismissed.current="";setSelection(null);return;}
+        setSelection(signature===dismissed.current?null:next);
+      });
+    };
+    const hide=()=>{setSelection(null);};
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"){const next=readFormatSelection();if(next)dismissed.current=next.column.dataset.cfMemo+":"+next.target+":"+next.keyword;setSelection(null);}};
+    document.addEventListener("selectionchange",refresh);
+    document.addEventListener("select",refresh,true);
+    document.addEventListener("pointerup",refresh);
+    document.addEventListener("keyup",refresh);
+    document.addEventListener("keydown",escape);
+    window.addEventListener("resize",hide);window.addEventListener("scroll",hide,true);
+    return()=>{cancelAnimationFrame(frame);document.removeEventListener("selectionchange",refresh);document.removeEventListener("select",refresh,true);document.removeEventListener("pointerup",refresh);document.removeEventListener("keyup",refresh);document.removeEventListener("keydown",escape);window.removeEventListener("resize",hide);window.removeEventListener("scroll",hide,true);};
+  },[]);
+  if(!selection)return notice?<div className="cf-selection-notice" role="status">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="通知を閉じる">×</button></div>:null;
+  const memoId=selection.column.dataset.cfMemo;
+  if(!memoId)return null;
+  const left=Math.max(8,Math.min(selection.anchor.left,window.innerWidth-296));
+  const top=selection.anchor.top>72?selection.anchor.top-64:Math.min(selection.anchor.bottom+8,window.innerHeight-90);
+  const close=()=>{dismissed.current=memoId+":"+selection.target+":"+selection.keyword;setSelection(null);setError("");};
+  return <div className="cf-selection-palette" style={{left,top}} role="group" aria-label="選択した言葉を色分け" onMouseDown={e=>e.preventDefault()}>
+    <div className="cf-selection-title"><span title={selection.keyword}>「{selection.keyword}」を含む行</span><button type="button" onClick={close} aria-label="色分けパレットを閉じる">×</button></div>
+    <div className="cf-selection-colors">{quickPalette.map(c=><button key={c.name} type="button" style={{backgroundColor:c.wash,borderColor:c.ink,color:c.ink}} aria-label={c.name+"の背景色で登録"} title={c.name+"の背景色で登録"} onClick={()=>{try{onAdd([{keyword:selection.keyword,memoId:null,target:selection.target,property:"backgroundColor",color:c.wash}]);setNotice("「"+selection.keyword+"」の色分けを保存しました");close();}catch(cause){setError(cause instanceof Error?cause.message:"保存できませんでした。");}}}>●</button>)}<button type="button" onClick={()=>{onOpen({memoId,target:selection.target,keyword:selection.keyword,focus:selection.focus});close();}} aria-label="選択した言葉の詳細色分け">…</button></div>
+    {error&&<p role="alert">{error}</p>}
+  </div>;
+}
+
+function QuickFormatDialog({info,rules,onClose,onAdvanced,onAdd}:{info:DialogInfo;rules:FormatRule[];onClose:()=>void;onAdvanced:()=>void;onAdd:(inputs:QuickInput[])=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const input=useRef<HTMLInputElement>(null);
+  const [keyword,setKeyword]=useState(info.keyword??"");
+  const [bulk,setBulk]=useState(false);
+  const [property,setProperty]=useState<QuickFormatProperty>("backgroundColor");
+  const [target,setTarget]=useState<FormatTarget>(info.target);
+  const [memoOnly,setMemoOnly]=useState(false);
+  const [lastColor,setLastColor]=useState(4);
+  const [custom,setCustom]=useState<string|null>(null);
+  const [status,setStatus]=useState("");
+  const [error,setError]=useState("");
+  const composing=useRef(false);
+  useEffect(()=>{const el=dialog.current;if(el&&!el.open)el.showModal();input.current?.focus();return()=>{if(el?.open)el.close();};},[]);
+  const colorAt=(index:number)=>property==="backgroundColor"?quickPalette[index].wash:quickPalette[index].ink;
+  const currentColor=custom??colorAt(lastColor);
+  const words=splitQuickKeywords(keyword,bulk);
+  const add=(color:string,index?:number)=>{
+    if(!keyword.trim()||composing.current)return;
+    setError("");
+    try{
+      if(!words.length)return;
+      onAdd(words.map(keyword=>({keyword,memoId:memoOnly?info.memoId:null,target,property,color})));
+      if(index!==undefined){setLastColor(index);setCustom(null);}
+      setStatus(words.length===1?`「${words[0]}」の${propertyLabels[property]}色を設定しました`:`${words.length}語の${propertyLabels[property]}色をまとめて設定しました`);
+      setKeyword("");input.current?.focus();
+    }catch(cause){setError(cause instanceof Error?cause.message:"設定を保存できませんでした。");}
+  };
+  const visibleRules=rules.filter(r=>r.target===target&&(r.memoId===null||r.memoId===info.memoId));
+  const preview:FormatStyle={[property]:currentColor};
+  return <dialog ref={dialog} aria-modal="true" className="cf-dialog cf-quick-dialog" aria-labelledby="cf-quick-title" onCancel={e=>{e.preventDefault();onClose();}}>
+    <header className="cf-header"><div><h2 id="cf-quick-title">言葉で色分け</h2><p>言葉を書いて、色を押すだけ。</p></div><button type="button" onClick={onClose} aria-label="閉じる">×</button></header>
+    <div className="cf-scroll">
+      <form className="cf-quick-form" onSubmit={e=>{e.preventDefault();add(currentColor);}}>
+        <div className="cf-quick-options cf-bulk-switch"><label htmlFor="cf-quick-keyword" className="cf-quick-label">この言葉を含む行</label><label><input type="checkbox" checked={bulk} onChange={e=>setBulk(e.target.checked)}/> 一括登録</label></div>
+        <input id="cf-quick-keyword" ref={input} type="text" maxLength={bulk?4000:200} placeholder={bulk?"例：仮説、推測、想定":"例：仮説"} value={keyword} onChange={e=>setKeyword(e.target.value)} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={e=>{if(e.nativeEvent.isComposing||composing.current||e.keyCode===229){if(e.key==="Enter")e.preventDefault();return;}if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.getModifierState("AltGraph")&&/^Digit[1-7]$/.test(e.code)){e.preventDefault();const i=Number(e.code.slice(-1))-1;add(colorAt(i),i);}}}/>
+        <div className="cf-quick-segments" role="group" aria-label="色をつける場所">{(Object.keys(propertyLabels) as QuickFormatProperty[]).map(key=><button type="button" key={key} aria-pressed={property===key} onClick={()=>{setProperty(key);setCustom(null);}}>{propertyLabels[key]}</button>)}</div>
+        <div className="cf-quick-palette" role="group" aria-label="色を選んで即追加">{quickPalette.map((c,i)=><button type="button" key={c.name} disabled={!keyword.trim()} title={`${c.name}で追加`} aria-label={`${c.name}でルールを追加`} onClick={()=>add(colorAt(i),i)}><span className="cf-quick-swatch" style={{backgroundColor:c.wash,color:c.ink,borderColor:c.ink}}>{property==="color"?"Aa":property==="borderColor"?"▎":"●"}</span><small>{c.name}<kbd>{i+1}</kbd></small></button>)}</div>
+        <div className="cf-quick-extra"><label className="cf-quick-custom">自由色<input type="color" aria-label="自由色" value={currentColor} onChange={e=>setCustom(e.target.value)}/></label><button type="submit" className="primary-button" disabled={!keyword.trim()}>追加 <span aria-hidden="true">↵</span></button></div>
+        <div className="cf-preview-line cf-quick-preview" data-cf={formatFlags(preview)} style={formatVariables(preview)}>{words[0]||"キーワード"}：こんな風に表示されます{bulk&&words.length>1?`（${words.length}語）`:""}</div>
+      </form>
+      <div className="cf-quick-options"><label>対象 <select aria-label="適用対象" value={target} onChange={e=>setTarget(e.target.value as FormatTarget)}>{Object.entries(targetLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><label><input type="checkbox" checked={memoOnly} onChange={e=>setMemoOnly(e.target.checked)}/> このメモだけ</label></div>
+      <p className="cf-hint">全メモ・部分一致が既定。色タップ／Enter／Alt+1〜7で即保存。一括登録は読点・カンマ・セミコロンで区切ります。</p>
+      <details className="cf-presets"><summary>書式セットを適用</summary><p className="cf-hint">選択中の対象・範囲・背景／文字／左罫線でまとめて登録します。同じ条件は更新します。</p>{formatPresets.map(preset=><div key={preset.name} className="cf-preset"><div><strong>{preset.name}</strong><div className="cf-preset-chips">{preset.items.map(([word,index])=><span key={word} style={{backgroundColor:quickPalette[index].wash,color:quickPalette[index].ink}}>{word}</span>)}</div></div><button type="button" onClick={()=>{setError("");try{onAdd(preset.items.map(([keyword,index])=>({keyword,memoId:memoOnly?info.memoId:null,target,property,color:colorAt(index)})));setStatus(preset.name+"を適用しました");}catch(cause){setError(cause instanceof Error?cause.message:"設定を保存できませんでした。");}}}>適用</button></div>)}</details>
+      <p className="cf-quick-status" role="status">{status}</p>{error&&<p role="alert" className="cf-quick-error">{error}</p>}
+      <div className="cf-quick-list"><div className="cf-preview-head"><strong>登録済み {visibleRules.length}件</strong><button type="button" onClick={onAdvanced}>詳細設定・編集 ›</button></div>
+      {visibleRules.length===0?<p className="cf-empty">まだルールはありません。</p>:<div className="cf-quick-chips">{visibleRules.map(r=><button type="button" key={r.id} title="この言葉を入力欄へ" onClick={()=>{setKeyword(r.keyword);setMemoOnly(r.memoId!==null);input.current?.focus();}}><span className="cf-preview-line" data-cf={r.enabled?formatFlags(r.style):undefined} style={r.enabled?formatVariables(r.style):undefined}>{r.keyword}</span>{!r.enabled&&<small>OFF</small>}{r.operator!=="contains"&&<small>{operatorLabels[r.operator]}</small>}{r.caseSensitive&&<small>Aa</small>}{r.memoId!==null&&<small>このメモ</small>}</button>)}</div>}
+      </div>
+    </div>
+    <footer className="cf-footer"><button type="button" onClick={onClose}>閉じる</button></footer>
+  </dialog>;
+}
+
 function FormatDialog({info,rules,onClose,onSave}:{info:DialogInfo;rules:FormatRule[];onClose:()=>void;onSave:(rules:FormatRule[])=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft,setDraft] = useState(()=>rules.filter(r=>r.memoId===null||r.memoId===info.memoId));
@@ -63,7 +238,7 @@ function FormatDialog({info,rules,onClose,onSave}:{info:DialogInfo;rules:FormatR
   const add=()=>setDraft(old=>[...old,{id:crypto.randomUUID(),enabled:true,memoId:null,target:info.target,operator:"contains",keyword:"",caseSensitive:false,style:{backgroundColor:"#fff3d6"}}]);
   const valid=normalizeFormatRules(draft);
   const save=()=>{setError(""); if(valid.length!==draft.length){setError("空のキーワード、200文字超、または書式未指定のルールを修正してください。");return;}try{onSave(valid);}catch(cause){setError(cause instanceof Error?cause.message:"書式設定を保存できませんでした。");}};
-  return <dialog ref={dialog} className="cf-dialog" aria-labelledby="cf-title" onCancel={event=>{event.preventDefault();onClose();}}>
+  return <dialog ref={dialog} aria-modal="true" className="cf-dialog" aria-labelledby="cf-title" onCancel={event=>{event.preventDefault();onClose();}}>
     <header className="cf-header"><div><h2 id="cf-title">条件付き書式</h2><p>文章に合わせて自動で色を変える</p></div><button type="button" onClick={onClose} aria-label="閉じる">×</button></header>
     <div className="cf-scroll">
       <p className="cf-hint">このメモ専用のルールを先に判定。同じ範囲では上から順に、背景・文字・罫線ごとに優先します。設定はこの端末に保存されます。</p>

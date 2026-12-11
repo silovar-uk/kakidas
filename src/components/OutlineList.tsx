@@ -1,4 +1,4 @@
-import { useConditionalFormat, formatVariables, formatFlags } from "./ConditionalFormat";
+import { useConditionalFormat, formatVariables, formatFlags, hasFormatTextSelection } from "./ConditionalFormat";
 import { resolveFormat } from "../lib/conditionalFormat.js";
 import {
   type CSSProperties,
@@ -1872,9 +1872,9 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
             onClick={(event) => {
               // クリックでもタップでも文章をその場で編集。選択専用モードは作らない。
               event.stopPropagation();
-              startEdit(row);
+              if (!hasFormatTextSelection(event.currentTarget)) startEdit(row);
             }}
-            onDoubleClick={() => startEdit(row)} title="クリックして編集">{outlineEmphasisSegments(row.content).map((part, i) =>
+            onDoubleClick={event => { if (!hasFormatTextSelection(event.currentTarget)) startEdit(row); }} title="クリックして編集">{outlineEmphasisSegments(row.content).map((part, i) =>
               part.emphasized
                 ? <strong key={i} className="outline__red-bold">{part.text}</strong>
                 : <span key={i}>{part.text}</span>
