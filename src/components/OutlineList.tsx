@@ -1,3 +1,5 @@
+import { useConditionalFormat, formatVariables, formatFlags } from "./ConditionalFormat";
+import { resolveFormat } from "../lib/conditionalFormat.js";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -243,6 +245,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   onRowSelected,
   onFocusDesk,
 }, ref) {
+  const {rules:formatRules}=useConditionalFormat();
+  const [formatComposition,setFormatComposition]=useState<string|null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 完了後の遅延フォーカスが、後から始まった入力を奪わないようにする世代番号。 */
   const focusEpochRef = useRef(0);
@@ -1764,12 +1768,14 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     const frame = window.requestAnimationFrame(() => pasteReviewSelectRef.current?.focus({ preventScroll:true }));
     return () => window.cancelAnimationFrame(frame);
   }, [Boolean(pasteReview)]);
+  const pendingFormat = pending ? resolveFormat(formatRules,stripOutlineEmphasis(formatComposition ?? pending.value),"outline",memoId) : {};
   const pendingNode = pending ? (
     <div key="pending-outline-row" className="outline__item outline__item--pending"
       data-outline-pending="" role="treeitem"
       data-outline-preview-number={numbered && pendingFocused && !pending.value.trim() ? "true" : undefined}
       aria-level={spot.depth + 1}
-      style={{ "--outline-depth": spot.depth } as CSSProperties}>
+      data-cf={formatFlags(pendingFormat)}
+      style={{ "--outline-depth": spot.depth, ...formatVariables(pendingFormat) } as CSSProperties}>
       <span className={`outline__marker ${numbered ? "outline__marker--number" : "outline__marker--bullet"} ${numbered && pendingFocused && !pending.value.trim() ? "outline__marker--preview" : ""}`} aria-hidden="true">
         {numbered ? (previewNumberById?.get("__pending__") ?? "") : "•"}
       </span>
@@ -1777,9 +1783,10 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         disabled={disabled || pendingSaving}
         aria-label="新しいアウトライン項目"
         value={pending.value} onChange={event => changePending({ ...pending, value: event.target.value })}
+        onCompositionStart={event=>setFormatComposition(event.currentTarget.value)} onCompositionEnd={()=>setFormatComposition(null)}
         onFocus={() => { setPendingFocused(true); if (isMobileViewport()) setMobileToolbarTarget({ target: "pending" }); }}
         onKeyDown={onPendingKeyDown} onPaste={onPendingPaste}
-        onBlur={(event) => { setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
+        onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
     </div>
   ) : null;
   const caretNode = deskNode || ghostOn || caretPreviewVisible ? (
@@ -1812,6 +1819,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
 
   const rowElement = (row: EntryTreeNode, index: number) => {
     const isSelected = selectedId === row.id;
+    const conditionalStyle = row.is_completed ? {} : resolveFormat(formatRules,stripOutlineEmphasis(editingId===row.id ? (formatComposition ?? editingValue) : row.content),"outline",memoId);
     // フラットな兄弟行は詰め、子のまとまりを抜けて大項目へ戻る箇所だけ空ける。
     const startsGroup = index > 0 && rowDepth(row) === 0 && rowDepth(visible[index - 1]) > 0;
     const isBound = (paragraphsByRowId?.get(row.id)?.length ?? 0) > 0;
@@ -1836,7 +1844,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         tabIndex={isSelected || (selectedId === null && visible[0]?.id === row.id) ? 0 : -1}
         onFocus={() => { focusEpochRef.current++; setSelectedId(row.id); if (editingId !== row.id) setCaret(siblingAfter(row)); }}
         onKeyDown={(event) => { if (event.target === event.currentTarget) onRowKeyDown(event, row); }}
-        style={{ "--outline-depth": rowDepth(row) } as CSSProperties}
+        data-cf={formatFlags(conditionalStyle)}
+        style={{ "--outline-depth": rowDepth(row), ...formatVariables(conditionalStyle) } as CSSProperties}
       >
         {row.has_children ? (
           <button type="button" tabIndex={-1}
@@ -1855,9 +1864,10 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         {editingId === row.id ? <textarea ref={editorRef} className="outline__edit" rows={1} value={editingValue} data-kakidas-time-input=""
           aria-label="アウトラインの本文を編集" onFocus={() => setFocusedEditorId(row.id)}
           onChange={(event) => setEditingValue(event.target.value)}
+          onCompositionStart={event=>setFormatComposition(event.currentTarget.value)} onCompositionEnd={()=>setFormatComposition(null)}
           onKeyDown={(event) => onEditorKeyDown(event, row)}
           onPaste={(event) => onEditorPaste(event, row)}
-          onBlur={(event) => { setFocusedEditorId(previous => previous === row.id ? null : previous); if (retainedEditorFocusRef.current?.id === row.id) return; if (skipBlurRef.current) { skipBlurRef.current = false; return; } if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".command-palette")) return; if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar")) return; setMobileToolbarTarget(null); void commitEditing(); }}/>
+          onBlur={(event) => { setFormatComposition(null); setFocusedEditorId(previous => previous === row.id ? null : previous); if (retainedEditorFocusRef.current?.id === row.id) return; if (skipBlurRef.current) { skipBlurRef.current = false; return; } if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".command-palette")) return; if (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar")) return; setMobileToolbarTarget(null); void commitEditing(); }}/>
         : <span className="outline__content"
             onClick={(event) => {
               // クリックでもタップでも文章をその場で編集。選択専用モードは作らない。

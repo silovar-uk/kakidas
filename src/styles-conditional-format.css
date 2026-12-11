@@ -1,0 +1,45 @@
+/* Unlayered view-only rules; completion, focus and explicit emphasis remain visible. */
+.outline__item:not(.outline__item--completed)[data-cf~="backgroundColor"] { background-color:var(--cf-bg); }
+.outline__item:not(.outline__item--completed)[data-cf~="color"] > :is(.outline__content,.outline__edit) { color:var(--cf-color); }
+.outline__item:not(.outline__item--completed)[data-cf~="fontWeight"] > :is(.outline__content,.outline__edit) { font-weight:var(--cf-weight); }
+.outline__item:not(.outline__item--completed)[data-cf~="borderColor"] { box-shadow:inset 3px 0 var(--cf-border); }
+.outline__item--selected[data-cf], .outline__item[data-cf]:focus-visible { outline:2px solid var(--color-shu, #a03932); outline-offset:-2px; }
+.cf-paragraph-target[data-cf~="backgroundColor"], .cf-preview-line[data-cf~="backgroundColor"] { background-color:var(--cf-bg); border-radius:4px; }
+.cf-paragraph-target[data-cf~="color"], .cf-preview-line[data-cf~="color"] { color:var(--cf-color); }
+.cf-paragraph-target[data-cf~="borderColor"], .cf-preview-line[data-cf~="borderColor"] { box-shadow:inset 3px 0 var(--cf-border); }
+.cf-paragraph-target[data-cf~="fontWeight"], .cf-preview-line[data-cf~="fontWeight"] { font-weight:var(--cf-weight); }
+.cf-paragraph-target[data-cf~="color"] .paragraph-markdown { color:inherit; }
+.cf-dialog { box-sizing:border-box; width:min(680px,calc(100vw - 24px)); max-height:90dvh; padding:0; border:1px solid var(--color-line-strong,#d5d0c7); border-radius:14px; background:var(--color-sheet,#fff); color:var(--color-ink,#23211d); overflow:auto; }
+.cf-dialog[open] { display:flex; flex-direction:column; }
+.cf-dialog::backdrop { background:#17141070; }
+.cf-header,.cf-footer { display:flex; align-items:center; gap:10px; padding:14px 18px; background:var(--color-sheet,#fff); flex-shrink:0; }
+.cf-header { justify-content:space-between; border-bottom:1px solid var(--color-line-strong,#ddd); }
+.cf-header h2 { margin:0; font-size:19px; }
+.cf-header p,.cf-hint,.cf-empty { margin:5px 0; font-size:13px; line-height:1.5; }
+.cf-scroll { padding:12px 18px; overflow:auto; min-height:0; overscroll-behavior:contain; }
+.cf-rule,.cf-preview { border:1px solid var(--color-line-strong,#ddd); border-radius:9px; padding:12px; margin:12px 0; }
+.cf-rule-head,.cf-preview-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+.cf-spacer { flex:1; }
+.cf-fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.cf-fields label { display:grid; gap:4px; font-size:12px; min-width:0; }
+.cf-dialog :is(input[type="text"],select,textarea) { box-sizing:border-box; width:100%; min-width:0; border:1px solid var(--color-line-strong,#ccc); border-radius:5px; padding:7px; background:var(--color-sheet,#fff); color:inherit; font:inherit; }
+.cf-dialog button:not(.primary-button) { border:1px solid var(--color-line-strong,#ddd); border-radius:5px; padding:6px 9px; color:inherit; background:transparent; cursor:pointer; }
+.cf-dialog button:disabled { opacity:.4; cursor:default; }
+.cf-dialog input[type="checkbox"] { accent-color:var(--color-shu,#a03932); }
+.cf-check { display:block; margin:9px 0; font-size:13px; }
+.cf-colors { display:grid; gap:8px; margin-top:10px; }
+.cf-color-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:13px; }
+.cf-color-row > label { min-width:82px; }
+.cf-color-row input[type="color"] { width:37px; height:28px; border:0; padding:0; background:none; }
+.cf-hex { font:11px monospace; min-width:55px; }
+.cf-palette { display:flex; flex-wrap:wrap; gap:5px; }
+.cf-dialog .cf-palette button { width:24px; height:24px; padding:0; border:1px solid #80808055; }
+.cf-palette button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:2px; }
+.cf-dialog .cf-add { width:100%; border-style:dashed; padding:10px; }
+.cf-preview-head { justify-content:space-between; }
+.cf-preview-head select { width:auto; }
+.cf-preview textarea { margin-bottom:8px; }
+.cf-preview-line { padding:6px 9px; margin:2px 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.cf-footer { justify-content:flex-end; flex-wrap:wrap; border-top:1px solid var(--color-line-strong,#ddd); }
+.cf-footer p { margin:0; width:100%; font-size:13px; color:#a03932; }
+@media(max-width:600px) { .cf-dialog { max-height:94dvh; width:calc(100vw - 12px); } .cf-scroll,.cf-header,.cf-footer { padding:10px; } .cf-dialog :is(input[type="text"],select,textarea) { font-size:16px; } .cf-dialog button { min-height:34px; } .cf-dialog .cf-palette button { min-height:28px; width:28px; } }

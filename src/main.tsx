@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { ConditionalFormatProvider } from "./components/ConditionalFormat";
 import "./styles-index.css";
 import { resetBodyScrollLock } from "./lib/bodyScrollLock";
 import { closeDatabaseConnection } from "./lib/db";
@@ -26,6 +27,6 @@ window.addEventListener("pagehide", releaseDatabaseConnection);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ConditionalFormatProvider><App /></ConditionalFormatProvider>
   </StrictMode>,
 );
