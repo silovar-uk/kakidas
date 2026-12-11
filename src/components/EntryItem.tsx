@@ -1,3 +1,5 @@
+import { useConditionalFormat, formatVariables, formatFlags } from "./ConditionalFormat";
+import { resolveFormat } from "../lib/conditionalFormat.js";
 import { HeadingColorPicker } from "./HeadingColorPicker";
 import { headingColorHex } from "../lib/headingColor.js";
 import { ParagraphMarkdown, ParagraphMarkdownPreview } from "./ParagraphMarkdown";
@@ -490,6 +492,10 @@ export function EntryItem({
     setEditMode(null);
   };
 
+  const {rules:formatRules} = useConditionalFormat();
+  const headingFormat = isParagraph && !entry.is_completed ? resolveFormat(formatRules,entry.heading,"paragraphHeading",entry.memo_id) : {};
+  const bodyFormat = isParagraph && !entry.is_completed ? resolveFormat(formatRules,entry.content,"paragraphBody",entry.memo_id) : {};
+  const headingStyle = {...formatVariables(headingFormat),color:headingColorHex(entry.heading_color)};
   const style = {
     "--entry-depth": Math.min(entry.depth, 6),
     viewTransitionName: `e-${entry.id}`,
@@ -511,9 +517,9 @@ export function EntryItem({
       >
         <div className="entry-item__compact-content" title={entry.heading ? `${entry.heading}：${entry.content}` : entry.content}>
           {entry.heading && kind === "paragraph" ? (
-            <strong className="entry-item__compact-heading" style={{color:headingColorHex(entry.heading_color)}}>{entry.heading}</strong>
+            <strong className="entry-item__compact-heading cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
           ) : null}
-          <span>{entry.content}</span>
+          <span className="cf-paragraph-target" data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}>{entry.content}</span>
         </div>
       </article>
     );
@@ -602,9 +608,9 @@ export function EntryItem({
               ) : (
                 <div className="entry-item__editing-static-content">
                   {isParagraph && entry.heading ? (
-                    <strong className="entry-item__heading entry-item__heading--static" style={{color:headingColorHex(entry.heading_color)}}>{entry.heading}</strong>
+                    <strong className="entry-item__heading entry-item__heading--static cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
                   ) : null}
-                  {isParagraph ? <ParagraphMarkdown source={entry.content} /> : <p className="entry-item__editing-content">{entry.content}</p>}
+                  {isParagraph ? <div className="cf-paragraph-target" data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}><ParagraphMarkdown source={entry.content} /></div> : <p className="entry-item__editing-content">{entry.content}</p>}
                 </div>
               )}
             </div>
@@ -793,8 +799,8 @@ export function EntryItem({
               ) : null}
               {/* 見出しを押しても、本文と同じ編集欄が開く。キーボードでは本文のボタンから入れるので、見出しは操作の数に入れない。 */}
               <h3
-                className="entry-item__heading entry-item__heading--click"
-                style={{color:headingColorHex(entry.heading_color)}}
+                className="entry-item__heading entry-item__heading--click cf-paragraph-target"
+                data-cf={formatFlags(headingFormat)} style={headingStyle}
                 onClick={disabled ? undefined : beginHeadingEdit}
                 title="見出しを編集"
               >
@@ -863,7 +869,8 @@ export function EntryItem({
               <div
                 ref={paragraphPreviewRef}
                 id={`paragraph-preview-${entry.id}`}
-                className={`paragraph-markdown-card__body${paragraphNeedsFold && !paragraphExpanded ? " paragraph-markdown-card__body--folded" : ""}`}
+                data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}
+                className={`cf-paragraph-target paragraph-markdown-card__body${paragraphNeedsFold && !paragraphExpanded ? " paragraph-markdown-card__body--folded" : ""}`}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest("a, button, input, [tabindex]") || window.getSelection()?.toString()) return;
                   beginContentEdit();

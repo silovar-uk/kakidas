@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { matchesFormat, normalizeFormatRules, resolveFormat } from "../src/lib/conditionalFormat.js";
+const rule=(patch={})=>({id:"r",enabled:true,memoId:null,target:"outline",operator:"contains",keyword:"TODO",caseSensitive:false,style:{color:"#285b98"},...patch});
+test("literal, normalized matching; no empty or disabled matches",()=>{
+  assert.equal(matchesFormat("ＴＯＤＯ：確認",rule()),true);
+  assert.equal(matchesFormat("todo",rule({caseSensitive:true})),false);
+  assert.equal(matchesFormat("anything",rule({keyword:" "})),false);
+  assert.equal(matchesFormat("TODO",rule({enabled:false})),false);
+  assert.equal(matchesFormat(" ",rule({operator:"notContains"})),false);
+  assert.equal(matchesFormat("a.b",rule({keyword:"a.b"})),true);
+  assert.equal(matchesFormat("axb",rule({keyword:"a.b"})),false);
+});
+test("operators",()=>{
+  assert.equal(matchesFormat("TODO: next",rule({operator:"startsWith"})),true);
+  assert.equal(matchesFormat("before TODO",rule({operator:"startsWith"})),false);
+  assert.equal(matchesFormat("ＴＯＤＯ",rule({operator:"equals"})),true);
+  assert.equal(matchesFormat("TODO!",rule({operator:"equals"})),false);
+  assert.equal(matchesFormat("next",rule({operator:"notContains"})),true);
+});
+test("memo precedence, independent property composition, and target isolation",()=>{
+  const rules=[rule(),rule({id:"2",style:{backgroundColor:"#fff3d6",color:"#000000"}}),rule({id:"3",memoId:"m",style:{color:"#a03932"}}),rule({id:"4",target:"paragraphBody",style:{fontWeight:700}})];
+  assert.deepEqual(resolveFormat(rules,"TODO","outline","m"),{color:"#a03932",backgroundColor:"#fff3d6"});
+  assert.deepEqual(resolveFormat(rules,"TODO","outline","other"),{color:"#285b98",backgroundColor:"#fff3d6"});
+  assert.deepEqual(resolveFormat(rules,"TODO","paragraphBody","m"),{fontWeight:700});
+  assert.deepEqual(resolveFormat(rules,"done","outline","m"),{});
+});
+test("invalid stored data, duplicate IDs and unsafe colors are rejected",()=>{
+  assert.deepEqual(normalizeFormatRules(null),[]);
+  assert.deepEqual(normalizeFormatRules([null,rule({keyword:" "}),rule({style:{color:"url(x)"}})]),[]);
+  assert.deepEqual(normalizeFormatRules([rule(),rule()]),[rule()]);
+});
