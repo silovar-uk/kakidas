@@ -759,6 +759,33 @@ export function EntryItem({
     );
   }
 
+  // 段落では操作を本文下の通常フローに置き、浮動ボタンとの重なりを防ぐ。
+  const menuActions = (
+    <>
+      <button
+        type="button"
+        className="icon-button entry-item__quick-action entry-item__details-button"
+        onClick={(event) => onOpenDetails(entry.id, event.currentTarget)}
+        disabled={disabled}
+        aria-label="項目の詳細"
+        title="詳細と操作"
+      >
+        <MoreIcon />
+      </button>
+      <button
+        type="button"
+        className="icon-button entry-item__quick-action entry-item__structure-button"
+        onClick={() => onOpenStructure(entry.id)}
+        disabled={disabled}
+        aria-label="この項目の操作"
+        aria-expanded={isMobileActionOpen}
+        title="操作"
+      >
+        <MoreIcon />
+      </button>
+    </>
+  );
+
   return (
     <>
       <article
@@ -878,11 +905,36 @@ export function EntryItem({
               >
                 <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
               </div>
-              <div className="paragraph-markdown-card__actions">
+              <div data-entry-actions="" className="paragraph-markdown-card__actions" style={{ flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 <button type="button" className="paragraph-markdown__action" onClick={beginContentEdit} disabled={disabled}>編集</button>
                 <button type="button" className="paragraph-markdown__action" aria-pressed={paragraphRaw} onClick={() => setParagraphRaw(v => !v)}>
                   {paragraphRaw ? "整形表示" : "原文"}
                 </button>
+                {onMove && isParagraph ? (
+                  <>
+                    <button
+                      type="button"
+                      className="icon-button entry-item__quick-action"
+                      onClick={() => onMove(entry.id, -1)}
+                      disabled={disabled || !canMoveUp}
+                      aria-label="上へ移す"
+                      title="上へ移す"
+                    >
+                      <UpIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button entry-item__quick-action"
+                      onClick={() => onMove(entry.id, 1)}
+                      disabled={disabled || !canMoveDown}
+                      aria-label="下へ移す"
+                      title="下へ移す"
+                    >
+                      <DownIcon />
+                    </button>
+                  </>
+                ) : null}
+                {menuActions}
               </div>
             </div>
           ) : (
@@ -964,6 +1016,7 @@ export function EntryItem({
         </div>
 
         {entry.satisfaction>0?<small className="entry-item__satisfaction-mark" aria-label={`満足度${entry.satisfaction}`}>{entry.satisfaction}</small>:null}
+        {!isParagraph ? (
         <div data-entry-actions="" className={`entry-item__quick-actions ${isReferenceUrl ? "entry-item__quick-actions--reference" : ""}`}>
           {isReferenceUrl && onPull ? (
             <button
@@ -977,54 +1030,9 @@ export function EntryItem({
               <PullIcon />
             </button>
           ) : null}
-
-          {onMove && isParagraph ? (
-            <>
-              <button
-                type="button"
-                className="icon-button entry-item__quick-action"
-                onClick={() => onMove(entry.id, -1)}
-                disabled={disabled || !canMoveUp}
-                aria-label="上へ移す"
-                title="上へ移す"
-              >
-                <UpIcon />
-              </button>
-              <button
-                type="button"
-                className="icon-button entry-item__quick-action"
-                onClick={() => onMove(entry.id, 1)}
-                disabled={disabled || !canMoveDown}
-                aria-label="下へ移す"
-                title="下へ移す"
-              >
-                <DownIcon />
-              </button>
-            </>
-          ) : null}
-
-          <button
-            type="button"
-            className="icon-button entry-item__quick-action entry-item__details-button"
-            onClick={(event) => onOpenDetails(entry.id, event.currentTarget)}
-            disabled={disabled}
-            aria-label="項目の詳細"
-            title="詳細と操作"
-          >
-            <MoreIcon />
-          </button>
-          <button
-            type="button"
-            className="icon-button entry-item__quick-action entry-item__structure-button"
-            onClick={() => onOpenStructure(entry.id)}
-            disabled={disabled}
-            aria-label="この項目の操作"
-            aria-expanded={isMobileActionOpen}
-            title="操作"
-          >
-            <MoreIcon />
-          </button>
+          {menuActions}
         </div>
+        ) : null}
       </div>
 
       </article>
