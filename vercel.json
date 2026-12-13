@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/argument/v2/empty",
+      "destination": "/argument/v2/empty.html"
+    },
+    {
       "source": "/argument/v2",
       "destination": "/argument/v2/index.html"
     },
