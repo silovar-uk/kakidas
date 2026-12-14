@@ -1095,6 +1095,25 @@ export function MemoListPage() {
         </button>
       </section>
 
+      <a
+        href="/argument/"
+        className="secondary-button"
+        style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: 52, margin: "0 0 12px", padding: "9px 12px", borderRadius: 12, textDecoration: "none", justifyContent: "flex-start", width: "100%", boxSizing: "border-box" }}
+        aria-label="Argument Ledger — 論証設計・検証管理を開く"
+      >
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+          <rect x="8" y="2" width="8" height="6" rx="1.4" />
+          <rect x="2" y="16" width="8" height="6" rx="1.4" />
+          <rect x="14" y="16" width="8" height="6" rx="1.4" />
+          <path d="M12 8v4H6v4M12 12h6v4" />
+        </svg>
+        <span style={{ display: "grid", gap: 2, flex: 1, minWidth: 0, textAlign: "left" }}>
+          <strong style={{ fontSize: "0.9rem", lineHeight: 1.35 }}>Argument Ledger</strong>
+          <span style={{ fontSize: "0.75rem", fontWeight: 400, opacity: 0.75, whiteSpace: "normal" }}>論証設計・検証管理</span>
+        </span>
+        <span aria-hidden="true" style={{ flexShrink: 0 }}>›</span>
+      </a>
+
       {isSelectionMode ? (
         <section className="cloud-selection-toolbar memo-bulk-toolbar" aria-label="複数のメモを操作">
           <div>
