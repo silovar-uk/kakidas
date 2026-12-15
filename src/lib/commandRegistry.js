@@ -1,3 +1,4 @@
+import { TEMPLATES } from "./outlineTemplates.js";
 export const COMMANDS = [
   { id: "new-memo", label: "新しいメモを作成", detail: "新しいメモを開いて、タイトルから書く", keys: "Ctrl/⌘ + Alt/⌥ + N", keywords: "作成 追加 new memo" },
   { id: "outline", label: "アウトラインへ移動", detail: "書き口をアウトラインに移して入力を始める", keys: "Ctrl/⌘ + Shift + 1", keywords: "箇条書き リスト outline" },
@@ -13,6 +14,7 @@ export const COMMANDS = [
   { id: "margin", label: "余白・一時メモを開く", detail: "考えの途中に浮かんだことを書く", keys: "Alt + Q", keywords: "余白 一時メモ メモ scratch capture" },
   { id: "seisho", label: "清書・編集を切り替え", detail: "編み上げた文章と作業台を行き来する", keys: "", keywords: "清書 プレビュー 出力 preview" },
   { id: "grow", label: "選択行を段落にする", detail: "行を見出しにして書き進める（保存済みの行）", keys: "Ctrl/⌘ + Alt + P", keywords: "段落 展開 育てる paragraph grow" },
+  ...TEMPLATES.map(t=>({id:"template-"+t.id,label:t.name+"を展開",detail:t.items.length+"行の骨格をアウトラインに挿入（まとめてUndo可能）",keys:"",keywords:"テンプレート template "+t.aliases.join(" ")+" /"+t.name})),
   { id: "zoom", label: "選択した枝に集中", detail: "選択行以下に視野を絞る", keys: "", keywords: "集中 ズーム 論点 focus zoom" },
 ];
 

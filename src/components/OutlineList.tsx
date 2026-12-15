@@ -24,6 +24,7 @@ import { numberMeaningfulOutline } from "../lib/outlineDisplay.js";
 import { foldableBranchesAtLevel, toggleFoldedLevel, parseFoldedIds } from "../lib/outlineFold.js";
 import { outlineEmphasisSegments, toggleOutlineEmphasis, stripOutlineEmphasis } from "../lib/outlineEmphasis.js";
 import { useDraftPersistence } from "../hooks/useDraftPersistence";
+import { templateFromSlash } from "../lib/outlineTemplates.js";
 import { buildEntryDraftId, type EntryDraftSnapshot } from "../repositories/draftRepository";
 import { flushSync } from "react-dom";
 import { hasMeaningfulEntryDraft } from "../repositories/draftRepository";
@@ -49,6 +50,8 @@ export type OutlineHandle = {
   /** 独立した書き口の代わりに、項目そのものへフォーカスする。 */
   focusInline(): void;
   pastePlainText(text: string): boolean;
+  insertTemplate(items: OutlinePasteItem[]): Promise<boolean>;
+  recordExternalPaste(batch: OutlinePasteBatchResult): void;
   hasPendingDraft(): boolean;
   restorePendingDraft(snapshot: EntryDraftSnapshot): void;
   /** 置いた後、次の一行を新しい行の下へ進める。置いた行のidを渡すと、描かれる前のTabにも効く。 */
@@ -791,6 +794,25 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   useImperativeHandle(ref, () => ({
     focusInline,
     pastePlainText,
+    insertTemplate: async (items) => {
+      if(!onPasteOutlineBatch||disabled||busy||creatingRef.current||savingRef.current||editingId||pendingRef.current?.value.trim()||hasMeaningfulEntryDraft(pendingMeta)){
+        setMessage("書きかけを保存してからテンプレートを展開してください。");return false;
+      }
+      const position=pendingRef.current??resolvedCaret();
+      creatingRef.current=true;setPendingSaving(true);
+      try{
+        if(precedingEditSaveRef.current)await precedingEditSaveRef.current;
+        const batch=await onPasteOutlineBatch(items,position.parentId,position.index);
+        recordUndo({type:"paste",batch});
+        const next={parentId:position.parentId,index:position.index+items.filter(item=>item.depth===0).length,value:""};
+        changePending(next);setCaret(next);
+        setMessage(items.length+"行のテンプレートを展開しました。Ctrl+Zでまとめて戻せます。");
+        window.requestAnimationFrame(()=>pendingEditorRef.current?.focus({preventScroll:true}));
+        return true;
+      }catch(error){showError(error);return false;}
+      finally{creatingRef.current=false;setPendingSaving(false);}
+    },
+    recordExternalPaste: batch => recordUndo({type:"paste",batch}),
     hasPendingDraft: () => Boolean(pendingRef.current?.value.trim()),
     restorePendingDraft: (snapshot) => {
       const position = resolvedCaret();
@@ -1685,7 +1707,9 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     }
     if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       event.preventDefault();
-      void savePending(true);
+      const template=templateFromSlash(pendingRef.current?.value??"");
+      if(template&&onPasteOutlineBatch)void savePastedPending(template.items);
+      else void savePending(true);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (!pendingRef.current?.value.trim()) changePending(null);

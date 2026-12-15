@@ -11,6 +11,7 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
+import {TEMPLATES,templateFromSlash} from "../lib/outlineTemplates.js";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
@@ -1274,6 +1275,14 @@ export function MemoEditorPage() {
     if(kind==='sentence'){
       // 次の一行の位置へ置き、次の一行を新しい行の下へ進める。
       const position=outlineRef.current?.insertPosition();
+      const template=templateFromSlash(content);
+      if(template&&position&&outlineRef.current&&!metadata.tag&&!metadata.note&&!metadata.link_url&&!metadata.heading){
+        const batch=await pasteOutlineBatch(template.items,position.parentId,position.index,{draftId});
+        const lastRoot=[...batch.created].reverse().find(row=>row.parent_id===position.parentId);
+        if(lastRoot){outlineRef.current?.recordExternalPaste(batch);outlineRef.current?.advance(lastRoot.id);}
+        setNotice(template.name+"を展開しました。Ctrl+Zでまとめて戻せます。");
+        return lastRoot??batch.created[0];
+      }
       created=await createEntry('sentence',content,metadata,position?.parentId??null,'bottom',draftId,entryId,position?.index);
       outlineRef.current?.advance(created.id);
       outlineRef.current?.recordExternalCreate(created.id);
@@ -1429,6 +1438,22 @@ export function MemoEditorPage() {
     });
     return()=>window.cancelAnimationFrame(frame);
   },[quickJumpRow,isSeisho,collapsedEntryColumns.sentence,entriesByKind.sentence,activeKind,lens]);
+  useEffect(()=>{
+    const insert=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;templateId:string}>).detail;
+      if(detail?.memoId!==memoId)return;
+      const template=TEMPLATES.find(t=>t.id===detail.templateId);
+      if(!template||isSeisho)return;
+      if(isSaving||!deskRefs.current.sentence?.isEmpty()||outlineRef.current?.hasPendingDraft()){
+        setNotice("書きかけを保存してからテンプレートを展開してください。");return;
+      }
+      flushSync(()=>{setCollapsedEntryColumns(previous=>previous.sentence?{...previous,sentence:false}:previous);setActiveKind("sentence");setDeskSlot("sentence");});
+      if(outlineRef.current)void outlineRef.current.insertTemplate(template.items);
+      else setNotice("アウトラインを開いてから、もう一度実行してください。");
+    };
+    window.addEventListener("kakidas:insert-template",insert);
+    return()=>window.removeEventListener("kakidas:insert-template",insert);
+  },[memoId,isSeisho,isSaving]);
   const jumpToCitation=(refId:string)=>{
     const rowId=citationRowIds.get(refId)?.[0];
     if(!rowId)return;

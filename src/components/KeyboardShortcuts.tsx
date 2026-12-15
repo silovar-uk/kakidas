@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { useLocation, useNavigate } from "react-router-dom";
 import { lockBodyScroll } from "../lib/bodyScrollLock";
 import { formatLocalClockTime, insertTimeIntoField, isTimeInsertField, matchesInsertTimeShortcut } from "../lib/timeShortcut.js";
+import { templateFromCommand } from "../lib/outlineTemplates.js";
 import { getEntryTree } from "../types/memo";
 import { buildJumpRows, rankJumpTargets, type JumpTarget } from "../lib/quickJump.js";
 import { memoRepository } from "../repositories/memoRepository";
@@ -21,6 +22,7 @@ function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
   if (!isEditor || !context) return false;
   if (id==="seisho" || id==="margin") return true;
   if (context.seisho) return false;
+  if (templateFromCommand(id)) return true;
   if (id==="color") return context.color;
   if (id==="grow" || id==="zoom") return !!context.row && !context.editingRow && !!context.row.querySelector(id==="grow"?".outline__grow-action":".outline__zoom-action");
   if (id==="insert-time") return isTimeInsertField(context.field);
@@ -138,6 +140,14 @@ export function KeyboardShortcuts() {
 
   const runCommand = async (id: CommandId) => {
     if(id==="jump"){openJump();return;}
+    const template=templateFromCommand(id);
+    if(template){
+      if(!isEditor||!context||context.seisho)return;
+      if(document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||document.querySelector<HTMLTextAreaElement>(".outline__edit--pending")?.value.trim()||document.querySelector('[data-slot="sentence"][data-draft="true"]')){setError("書きかけを先に保存してからテンプレートを展開してください。");return;}
+      skipRestoreRef.current=true;setPanel(null);
+      window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:insert-template",{detail:{memoId:currentMemoId,templateId:template.id}})));
+      record(id);return;
+    }
     if (id === "help") { setPanel("help"); return; }
     if (id === "color" || id === "margin" || id === "seisho" || id === "grow" || id === "zoom") {
       const target=panel?context:captureContext();
