@@ -1380,7 +1380,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   };
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: EntryTreeNode) => {
-    if (disabled || busy || event.nativeEvent.isComposing) return;
+    if (disabled || busy || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || event.key==="Process" || event.nativeEvent.getModifierState("AltGraph")) return;
     if (event.key === "Backspace" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
         !event.shiftKey && row.content.length === 0) {
       event.preventDefault();

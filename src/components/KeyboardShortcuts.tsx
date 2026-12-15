@@ -4,20 +4,26 @@ import { lockBodyScroll } from "../lib/bodyScrollLock";
 import { formatLocalClockTime, insertTimeIntoField, isTimeInsertField, matchesInsertTimeShortcut } from "../lib/timeShortcut.js";
 import { memoRepository } from "../repositories/memoRepository";
 
-type CommandId = "new-memo" | "outline" | "paragraph" | "reference" | "insert-time" | "numbering" | "fold-branch" | "fold-level" | "help";
-type Command = { id: CommandId; label: string; detail: string; keys: string; keywords: string };
+import { COMMANDS, HISTORY_KEY, rankCommands, readCommandHistory, rememberCommand, type CommandId } from "../lib/commandRegistry.js";
 
-const COMMANDS: Command[] = [
-  { id: "new-memo", label: "新しいメモを作成", detail: "新しいメモを開いて、タイトルから書く", keys: "Ctrl/⌘ + Alt/⌥ + N", keywords: "作成 追加 new memo" },
-  { id: "outline", label: "アウトラインへ移動", detail: "書き口をアウトラインに移して入力を始める", keys: "Ctrl/⌘ + Shift + 1", keywords: "箇条書き リスト outline" },
-  { id: "paragraph", label: "段落へ移動", detail: "書き口を段落に移して入力を始める", keys: "Ctrl/⌘ + Shift + 2", keywords: "文章 paragraph" },
-  { id: "reference", label: "参考URLへ移動", detail: "書き口を参考URLに移して入力を始める", keys: "Ctrl/⌘ + Shift + 3", keywords: "リンク URL 調査 reference" },
-  { id: "insert-time", label: "現在時刻を挿入", detail: "本文のカーソル位置へ現在時刻（例：16:49）を入力", keys: "Alt + ;", keywords: "時刻 時間 タイムスタンプ timestamp clock time" },
-  { id: "numbering", label: "階層番号・ビュレットを切り替え", detail: "アウトラインの「1.1」と「•」を切り替える", keys: "Ctrl/⌘ + Shift + 4", keywords: "数字 見出し 番号 ナンバリング bullet numbered" },
-  { id: "fold-branch", label: "選択した枝を開閉", detail: "番号・ビュレットのクリックと同じ。子階層を表示／非表示", keys: "Ctrl/⌘ + .", keywords: "折りたたみ 折り畳み 展開 開閉 collapse expand" },
-  { id: "fold-level", label: "同じ階層の枝を一括開閉", detail: "選択行と同じ深さの親項目をまとめて開閉", keys: "Ctrl/⌘ + Shift + .", keywords: "階層ごと まとめて 一括 折りたたみ collapse all expand all" },
-  { id: "help", label: "ショートカット一覧を見る", detail: "行の移動・完了・階層変更なども確認", keys: "Ctrl/⌘ + /", keywords: "ヘルプ help 操作 説明" },
-];
+type PaletteContext = { row: HTMLElement | null; editingRow: boolean; color: boolean; seisho: boolean; field: HTMLElement | null; range: Range | null };
+function captureContext(): PaletteContext {
+  const field = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const selectedRow = field?.closest<HTMLElement>("[data-outline-id]") ?? document.querySelector<HTMLElement>('.outline__item[aria-selected="true"]');
+  const selection = window.getSelection();
+  const range = selection && !selection.isCollapsed && selection.rangeCount === 1 ? selection.getRangeAt(0).cloneRange() : null;
+  return {row:selectedRow,editingRow:!!selectedRow?.querySelector(".outline__edit"),color:!!document.querySelector("[data-cf-memo]"),seisho:!!document.querySelector(".editor-page--seisho"),field,range};
+}
+function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
+  if (id==="new-memo" || id==="help") return true;
+  if (!isEditor || !context) return false;
+  if (id==="seisho" || id==="margin") return true;
+  if (context.seisho) return false;
+  if (id==="color") return context.color;
+  if (id==="grow" || id==="zoom") return !!context.row && !context.editingRow && !!context.row.querySelector(id==="grow"?".outline__grow-action":".outline__zoom-action");
+  if (id==="insert-time") return isTimeInsertField(context.field);
+  return true;
+}
 
 export function KeyboardShortcuts() {
   const { pathname } = useLocation();
@@ -28,6 +34,10 @@ export function KeyboardShortcuts() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const [recent,setRecent]=useState<CommandId[]>(()=>readCommandHistory(localStorage));
+  const [context,setContext]=useState<PaletteContext|null>(null);
+  const skipRestoreRef=useRef(false);
+  const openingFocusRef=useRef<HTMLElement|null>(null);
   const creatingRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const helpRef = useRef<HTMLButtonElement>(null);
@@ -35,20 +45,27 @@ export function KeyboardShortcuts() {
   // コマンド検索を開く前の本文と選択位置を覚え、パレットからも正しい場所に挿入する。
   const timeTargetRef = useRef<{ field: HTMLTextAreaElement; start: number; end: number } | null>(null);
 
-  const commands = useMemo(() => COMMANDS.filter(command =>
-    isEditor || !["outline", "paragraph", "reference", "insert-time", "numbering", "fold-branch", "fold-level"].includes(command.id)
-  ), [isEditor]);
-  const matching = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
-    return term
-      ? commands.filter(command => (command.label + " " + command.detail + " " + command.keywords).toLocaleLowerCase().includes(term))
-      : commands;
-  }, [commands, query]);
+  const commands = useMemo(() => COMMANDS.filter(command => canRun(command.id,context,isEditor)),[context,isEditor]);
+  const preferred:CommandId[] = context?.row && !context.editingRow ? ["grow","zoom","fold-branch"] : context?.field?.closest("[data-cf-memo]") ? ["color","insert-time"] : [];
+  const matching = useMemo(() => rankCommands(commands,query,recent,preferred),[commands,query,recent,context]);
   const activeIndex = Math.min(selectedIndex, Math.max(0, matching.length - 1));
+  const record = (id:CommandId) => {
+    if(id==="help")return;
+    setRecent(previous=>{const next=rememberCommand(previous,id);try{localStorage.setItem(HISTORY_KEY,JSON.stringify(next));}catch{/* preferences are optional */}return next;});
+  };
+  const restoreContext = (target:PaletteContext|null) => {
+    if(target?.field?.isConnected)target.field.focus({preventScroll:true});
+    const selection=window.getSelection();
+    if(target?.range?.startContainer.isConnected && target.range.endContainer.isConnected && selection){
+      selection.removeAllRanges();selection.addRange(target.range);
+    }
+  };
 
   const openCommands = () => {
     const focused = document.activeElement;
-    timeTargetRef.current = isEditor && isTimeInsertField(focused)
+    if (!panel) { openingFocusRef.current=focused instanceof HTMLElement?focused:null; setContext(captureContext()); }
+    skipRestoreRef.current=false;
+    if(!panel)timeTargetRef.current = isEditor && isTimeInsertField(focused)
       ? { field: focused, start: focused.selectionStart, end: focused.selectionEnd }
       : null;
     setQuery("");
@@ -59,6 +76,26 @@ export function KeyboardShortcuts() {
 
   const runCommand = async (id: CommandId) => {
     if (id === "help") { setPanel("help"); return; }
+    if (id === "color" || id === "margin" || id === "seisho" || id === "grow" || id === "zoom") {
+      const target=panel?context:captureContext();
+      if(!canRun(id,target,isEditor)) { if(panel)setError("この操作は保存済みの対象を選んでから実行してください。"); return; }
+      skipRestoreRef.current=true;
+      setPanel(null);
+      const execute=()=>{
+        restoreContext(target);
+        if(id==="color")window.dispatchEvent(new Event("kakidas:open-quick-format"));
+        else if(id==="margin")window.dispatchEvent(new Event("kakidas:open-margin"));
+        else if(id==="seisho")document.querySelector<HTMLButtonElement>(".editor-header__seisho")?.click();
+        else {
+          const button=target?.row?.querySelector<HTMLButtonElement>(id==="grow"?".outline__grow-action":".outline__zoom-action");
+          if(!button?.isConnected || button.disabled)return;
+          button.click();
+        }
+        record(id);
+      };
+      if(panel)window.requestAnimationFrame(execute);else execute();
+      return;
+    }
     if (id === "insert-time") {
       const target = timeTargetRef.current;
       if (!isEditor || !target?.field.isConnected || !isTimeInsertField(target.field)) {
@@ -66,6 +103,7 @@ export function KeyboardShortcuts() {
         return;
       }
       const time = formatLocalClockTime();
+      record(id); skipRestoreRef.current=true;
       setPanel(null);
       window.requestAnimationFrame(() => {
         if (!target.field.isConnected || !isTimeInsertField(target.field)) return;
@@ -88,6 +126,7 @@ export function KeyboardShortcuts() {
         }));
         await Promise.all(pendingSaves);
         const memo = await memoRepository.createMemo();
+        record(id); skipRestoreRef.current=true;
         setPanel(null);
         navigate("/memos/" + memo.id, {
           state: { focusTitle: true, discardUntitledEmptyDraft: true },
@@ -102,8 +141,11 @@ export function KeyboardShortcuts() {
       return;
     }
     if (!isEditor) return;
+    record(id);
+    skipRestoreRef.current=true;
     setPanel(null);
     if (id === "fold-branch" || id === "fold-level") {
+      if(panel)restoreContext(context);
       window.dispatchEvent(new Event(id === "fold-branch" ? "kakidas:outline-fold-branch" : "kakidas:outline-fold-level"));
     } else if (id === "numbering") {
       window.dispatchEvent(new Event("kakidas:toggle-outline-numbering"));
@@ -115,7 +157,7 @@ export function KeyboardShortcuts() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.key === "Process" || event.keyCode === 229 || event.getModifierState("AltGraph")) return;
+      if (event.defaultPrevented || event.isComposing || event.key === "Process" || event.keyCode === 229 || event.getModifierState("AltGraph")) return;
       if (isEditor && !panel && matchesInsertTimeShortcut(event) && isTimeInsertField(event.target)) {
         const modal = document.querySelector('[aria-modal="true"]');
         if (modal && !modal.contains(event.target as Node)) return;
@@ -138,6 +180,7 @@ export function KeyboardShortcuts() {
       if (isHelpKey) {
         if (document.querySelector('[aria-modal="true"]') && !panel) return;
         event.preventDefault();
+        if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());skipRestoreRef.current=false;}
         setPanel(previous => previous === "help" ? null : "help");
         return;
       }
@@ -152,13 +195,16 @@ export function KeyboardShortcuts() {
         void runCommand("new-memo");
         return;
       }
+      if (isEditor && commandKey && event.altKey && !event.shiftKey && event.code==="KeyP" && canRun("grow",captureContext(),isEditor)) {
+        event.preventDefault(); void runCommand("grow"); return;
+      }
       const digit = /^Digit[1-4]$/.test(event.code) ? event.code.slice(-1) : event.key;
       if (isEditor && commandKey && event.shiftKey && !event.altKey && ["1", "2", "3", "4"].includes(digit)) {
         event.preventDefault();
         void runCommand(({ "1": "outline", "2": "paragraph", "3": "reference", "4": "numbering" } as const)[digit as "1" | "2" | "3" | "4"]);
       }
     };
-    const showHelp = () => setPanel("help");
+    const showHelp = () => {if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());skipRestoreRef.current=false;}setPanel("help");};
     const showCommands = () => openCommands();
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("kakidas:show-shortcuts", showHelp);
@@ -172,7 +218,7 @@ export function KeyboardShortcuts() {
 
   useEffect(() => {
     if (!panel) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousFocus = openingFocusRef.current;
     const unlock = lockBodyScroll();
     const frame = window.requestAnimationFrame(() => {
       if (panel === "commands") searchRef.current?.focus({ preventScroll: true });
@@ -181,9 +227,13 @@ export function KeyboardShortcuts() {
     return () => {
       window.cancelAnimationFrame(frame);
       unlock();
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      if (!skipRestoreRef.current && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     };
   }, [panel]);
+
+  useEffect(()=>{
+    if(panel==="commands")dialogRef.current?.querySelector(".command-palette__item--active")?.scrollIntoView({block:"nearest"});
+  },[activeIndex,panel,query]);
 
   const handleDialogKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") return;
@@ -212,22 +262,24 @@ export function KeyboardShortcuts() {
         {panel === "commands" ? (
           <>
             <input ref={searchRef} type="search" aria-label="操作を検索"
-              className="command-palette__search" placeholder="操作を検索（例：番号、新しいメモ）"
+              className="command-palette__search" placeholder="操作を検索（例：色、段落、清書）"
               value={query} onChange={event => { setQuery(event.target.value); setSelectedIndex(0); }}
               onKeyDown={event => {
+                if(event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || event.key==="Process")return;
                 if (event.key === "ArrowDown") { event.preventDefault(); setSelectedIndex((activeIndex + 1) % Math.max(1, matching.length)); }
                 if (event.key === "ArrowUp") { event.preventDefault(); setSelectedIndex((activeIndex + matching.length - 1) % Math.max(1, matching.length)); }
                 if (event.key === "Enter" && matching[activeIndex] && !event.nativeEvent.isComposing) {
                   event.preventDefault(); void runCommand(matching[activeIndex].id);
                 }
               }}/>
+            {!query.trim() && <p className="command-palette__context">{preferred.length ? "今の作業に合う操作を先に表示" : recent.length ? "最近使った操作を先に表示" : "できることを探す"}</p>}
             <div className="command-palette__results" role="group" aria-label="実行できる操作">
               {matching.length ? matching.map((command, index) =>
                 <button key={command.id} type="button"
                   disabled={isCreating} className={"command-palette__item" + (activeIndex === index ? " command-palette__item--active" : "")}
                   onMouseEnter={() => setSelectedIndex(index)} onClick={() => void runCommand(command.id)}>
                   <span><strong>{command.label}</strong><small>{command.detail}</small></span>
-                  <kbd>{command.keys}</kbd>
+                  {command.keys && <kbd>{command.keys}</kbd>}
                 </button>
               ) : <p className="command-palette__empty">該当する操作がありません。別の言葉で検索してください。</p>}
             </div>
@@ -237,7 +289,7 @@ export function KeyboardShortcuts() {
         ) : (
           <div className="command-palette__help">
             <p>まずは <strong>Ctrl/⌘ + K</strong> だけ覚えればOK。操作名を検索して実行できます。</p>
-            {commands.filter(command => command.id !== "help").map(command =>
+            {COMMANDS.filter(command => command.id !== "help" && command.keys && (isEditor || command.id==="new-memo")).map(command =>
               <div className="command-palette__help-row" key={command.id}>
                 <span>{command.label}</span><kbd>{command.keys}</kbd>
               </div>

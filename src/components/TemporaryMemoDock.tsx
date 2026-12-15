@@ -262,7 +262,7 @@ export function TemporaryMemoDock() {
     if(!memoId)return;
     const open=()=>{setIsOpen(true);requestAnimationFrame(()=>textareaRef.current?.focus({preventScroll:true}))};
     const shortcut=(event:KeyboardEvent)=>{
-      if(event.altKey&&!event.ctrlKey&&!event.metaKey&&event.key.toLowerCase()==='q'&&!event.isComposing){
+      if(!event.defaultPrevented&&!event.repeat&&event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.code==='KeyQ'&&!event.isComposing&&event.key!=='Process'&&event.keyCode!==229&&!event.getModifierState('AltGraph')&&!document.querySelector('[aria-modal="true"]:not(.temporary-memo-panel), dialog[open]')){
         event.preventDefault();setIsOpen(current=>!current);
       }
     };

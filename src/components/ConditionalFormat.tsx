@@ -36,20 +36,24 @@ export function ConditionalFormatProvider({children}:{children:ReactNode}) {
     setRules(next);
   };
   useEffect(()=>{
-    const shortcut=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||event.getModifierState("AltGraph")||info||
-        !(event.ctrlKey||event.metaKey)||event.shiftKey||!event.altKey||event.code!=="KeyF"||
-        document.querySelector('dialog[open], [aria-modal="true"]'))return;
+    const openQuick=()=>{
+      if(info||document.querySelector('dialog[open], [aria-modal="true"]'))return false;
       const active=document.activeElement instanceof HTMLElement?document.activeElement:null;
       const selected=readFormatSelection();
       const column=selected?.column??active?.closest<HTMLElement>("[data-cf-memo]")??Array.from(document.querySelectorAll<HTMLElement>("[data-cf-memo]")).find(el=>el.getClientRects().length&&!el.classList.contains("entry-column--collapsed"));
       const memoId=column?.dataset.cfMemo;
-      if(!column||!memoId)return;
-      event.preventDefault();event.stopPropagation();
+      if(!column||!memoId)return false;
       setInfo({memoId,target:selected?.target??formatTargetFor(active)??(column.classList.contains("entry-column--paragraph")?"paragraphHeading":"outline"),focus:active,keyword:selected?.keyword});
+      return true;
     };
+    const shortcut=(event:KeyboardEvent)=>{
+      if(event.defaultPrevented||event.repeat||event.isComposing||event.key==="Process"||event.keyCode===229||event.getModifierState("AltGraph")||!(event.ctrlKey||event.metaKey)||event.shiftKey||!event.altKey||event.code!=="KeyF")return;
+      if(openQuick()){event.preventDefault();event.stopPropagation();}
+    };
+    const openFromPalette=()=>{openQuick();};
     window.addEventListener("keydown",shortcut,true);
-    return()=>window.removeEventListener("keydown",shortcut,true);
+    window.addEventListener("kakidas:open-quick-format",openFromPalette);
+    return()=>{window.removeEventListener("keydown",shortcut,true);window.removeEventListener("kakidas:open-quick-format",openFromPalette);};
   },[info]);
   const close = () => { const focus = info?.focus; setInfo(null); requestAnimationFrame(()=>{ if(focus?.isConnected) focus.focus({preventScroll:true}); }); };
   return <FormatContext.Provider value={context}>
