@@ -271,6 +271,15 @@ export function TemporaryMemoDock() {
     return()=>{window.removeEventListener('kakidas:open-margin',open);window.removeEventListener('keydown',shortcut)};
   },[memoId]);
 
+  useEffect(()=>{
+    const beforeJump=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;kind:string;waitUntil:(p:Promise<unknown>)=>void}>).detail;
+      if(detail?.memoId===memoId&&memoId&&detail.kind==="memo"&&!isLoading)detail.waitUntil(saveNow());
+    };
+    window.addEventListener("kakidas:before-jump",beforeJump);
+    return()=>window.removeEventListener("kakidas:before-jump",beforeJump);
+  },[memoId,isLoading,saveNow]);
+
   const clearTemporaryMemo = async () => {
     if (!memoId || isSaving) return;
     if (

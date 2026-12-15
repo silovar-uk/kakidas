@@ -7,6 +7,7 @@ export const COMMANDS = [
   { id: "numbering", label: "階層番号・ビュレットを切り替え", detail: "アウトラインの「1.1」と「•」を切り替える", keys: "Ctrl/⌘ + Shift + 4", keywords: "数字 見出し 番号 ナンバリング bullet numbered" },
   { id: "fold-branch", label: "選択した枝を開閉", detail: "番号・ビュレットのクリックと同じ。子階層を表示／非表示", keys: "Ctrl/⌘ + .", keywords: "折りたたみ 折り畳み 展開 開閉 collapse expand" },
   { id: "fold-level", label: "同じ階層の枝を一括開閉", detail: "選択行と同じ深さの親項目をまとめて開閉", keys: "Ctrl/⌘ + Shift + .", keywords: "階層ごと まとめて 一括 折りたたみ collapse all expand all" },
+  { id: "jump", label: "メモ・論点へ移動", detail: "一覧へ戻らず目的のメモや論点を開く", keys: "Ctrl/⌘ + Alt + G", keywords: "検索 ジャンプ 移動 ノート 論点 jump switcher search" },
   { id: "help", label: "ショートカット一覧を見る", detail: "行の移動・完了・階層変更なども確認", keys: "Ctrl/⌘ + /", keywords: "ヘルプ help 操作 説明" },
   { id: "color", label: "色分けルールを追加", detail: "選択した言葉または現在の欄を色分け", keys: "Ctrl/⌘ + Alt + F", keywords: "色 カラー 書式 条件 palette highlight" },
   { id: "margin", label: "余白・一時メモを開く", detail: "考えの途中に浮かんだことを書く", keys: "Alt + Q", keywords: "余白 一時メモ メモ scratch capture" },

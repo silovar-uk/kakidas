@@ -1251,6 +1251,19 @@ export function MemoEditorPage() {
   );
   /** 続けて打ってEnterを重ねても、置く順番と位置(次の一行)が前後しないよう、ひとつずつ置く。 */
   const deskQueueRef=useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(()=>{
+    const beforeJump=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;kind:string;waitUntil:(p:Promise<unknown>)=>void}>).detail;
+      if(detail?.memoId!==memoId)return;
+      detail.waitUntil((async()=>{
+        if(isSaving)throw new Error("保存中です。保存が完了してから移動してください。");
+        if(detail.kind==="row"&&(draftsByKind.sentence||outlineRef.current?.hasPendingDraft()))throw new Error("アウトラインに書きかけがあります。先に置いてから論点へ移動してください。");
+        await deskQueueRef.current;await saveTitle(latestTitleRef.current);
+      })());
+    };
+    window.addEventListener("kakidas:before-jump",beforeJump);
+    return()=>window.removeEventListener("kakidas:before-jump",beforeJump);
+  },[memoId,isSaving,draftsByKind,saveTitle]);
   const handleDeskCreate=(content:string,metadata:import('../types/memo').EntryCreateMetadata,draftId:string,kind:EntryKind='sentence',entryId?:string)=>{
     const run=deskQueueRef.current.then(()=>createFromDesk(content,metadata,draftId,kind,entryId));
     deskQueueRef.current=run.catch(()=>undefined);
@@ -1392,6 +1405,30 @@ export function MemoEditorPage() {
     lens(rowId,...(bindings.paragraphsByRowId.get(rowId)??[]).map(paragraph=>paragraph.id));
     window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>outlineRef.current?.revealRow(rowId)));
   };
+  const [quickJumpRow,setQuickJumpRow]=useState<string|null>(null);
+  useEffect(()=>{
+    const handle=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string}>).detail;
+      if(detail?.memoId!==memoId)return;
+      if(!allOutlineEntries.some(row=>row.id===detail.rowId)){setNotice("論点が見つかりません。");return;}
+      if(isSeisho)setSearchParams(previous=>{const next=new URLSearchParams(previous);next.delete("view");return next;});
+      setCollapsedEntryColumns(previous=>previous.sentence?{...previous,sentence:false}:previous);
+      setActiveKind("sentence");setDeskSlot("sentence");
+      if(!entriesByKind.sentence.some(row=>row.id===detail.rowId))setShowCompletedOutline(true);
+      setQuickJumpRow(detail.rowId);
+    };
+    window.addEventListener("kakidas:jump-to-row",handle);
+    return()=>window.removeEventListener("kakidas:jump-to-row",handle);
+  },[memoId,allOutlineEntries,entriesByKind.sentence,isSeisho,setSearchParams]);
+  useEffect(()=>{
+    if(!quickJumpRow||isSeisho||collapsedEntryColumns.sentence||!entriesByKind.sentence.some(row=>row.id===quickJumpRow))return;
+    const frame=window.requestAnimationFrame(()=>{
+      if(!outlineRef.current)return;
+      outlineRef.current.revealRow(quickJumpRow,true);
+      lens(quickJumpRow);setQuickJumpRow(null);
+    });
+    return()=>window.cancelAnimationFrame(frame);
+  },[quickJumpRow,isSeisho,collapsedEntryColumns.sentence,entriesByKind.sentence,activeKind,lens]);
   const jumpToCitation=(refId:string)=>{
     const rowId=citationRowIds.get(refId)?.[0];
     if(!rowId)return;

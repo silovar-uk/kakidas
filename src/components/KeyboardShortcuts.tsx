@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { useLocation, useNavigate } from "react-router-dom";
 import { lockBodyScroll } from "../lib/bodyScrollLock";
 import { formatLocalClockTime, insertTimeIntoField, isTimeInsertField, matchesInsertTimeShortcut } from "../lib/timeShortcut.js";
+import { getEntryTree } from "../types/memo";
+import { buildJumpRows, rankJumpTargets, type JumpTarget } from "../lib/quickJump.js";
 import { memoRepository } from "../repositories/memoRepository";
 
 import { COMMANDS, HISTORY_KEY, rankCommands, readCommandHistory, rememberCommand, type CommandId } from "../lib/commandRegistry.js";
@@ -15,7 +17,7 @@ function captureContext(): PaletteContext {
   return {row:selectedRow,editingRow:!!selectedRow?.querySelector(".outline__edit"),color:!!document.querySelector("[data-cf-memo]"),seisho:!!document.querySelector(".editor-page--seisho"),field,range};
 }
 function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
-  if (id==="new-memo" || id==="help") return true;
+  if (id==="new-memo" || id==="help" || id==="jump") return true;
   if (!isEditor || !context) return false;
   if (id==="seisho" || id==="margin") return true;
   if (context.seisho) return false;
@@ -29,8 +31,14 @@ export function KeyboardShortcuts() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const isEditor = pathname.startsWith("/memos/");
-  const [panel, setPanel] = useState<"commands" | "help" | null>(null);
+  const [panel, setPanel] = useState<"commands" | "help" | "jump" | null>(null);
   const [query, setQuery] = useState("");
+  const [jumpScope,setJumpScope]=useState<"memos"|"rows">("memos");
+  const [jumpTargets,setJumpTargets]=useState<JumpTarget[]>([]);
+  const [jumpLoading,setJumpLoading]=useState(false);
+  const [jumpLoadError,setJumpLoadError]=useState("");
+  const currentMemoId=isEditor?decodeURIComponent(pathname.split("/")[2]??""):"";
+  const jumpBusyRef=useRef(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -48,7 +56,9 @@ export function KeyboardShortcuts() {
   const commands = useMemo(() => COMMANDS.filter(command => canRun(command.id,context,isEditor)),[context,isEditor]);
   const preferred:CommandId[] = context?.row && !context.editingRow ? ["grow","zoom","fold-branch"] : context?.field?.closest("[data-cf-memo]") ? ["color","insert-time"] : [];
   const matching = useMemo(() => rankCommands(commands,query,recent,preferred),[commands,query,recent,context]);
-  const activeIndex = Math.min(selectedIndex, Math.max(0, matching.length - 1));
+  const jumpResults=useMemo(()=>rankJumpTargets(jumpTargets.filter(t=>t.kind===(jumpScope==="memos"?"memo":"row")),query).slice(0,80),[jumpTargets,jumpScope,query]);
+  const resultCount=panel==="jump"?jumpResults.length:matching.length;
+  const activeIndex = Math.min(selectedIndex, Math.max(0, resultCount - 1));
   const record = (id:CommandId) => {
     if(id==="help")return;
     setRecent(previous=>{const next=rememberCommand(previous,id);try{localStorage.setItem(HISTORY_KEY,JSON.stringify(next));}catch{/* preferences are optional */}return next;});
@@ -74,7 +84,60 @@ export function KeyboardShortcuts() {
     setPanel("commands");
   };
 
+  const openJump=()=>{
+    if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());}
+    skipRestoreRef.current=false;
+    setQuery("");setError("");setSelectedIndex(0);setJumpScope("memos");setPanel("jump");
+  };
+  useEffect(()=>{
+    if(panel!=="jump")return;
+    let cancelled=false;
+    setJumpTargets([]);setJumpLoadError("");setJumpLoading(true);
+    void Promise.all([memoRepository.listMemos(),currentMemoId?memoRepository.getMemo(currentMemoId):Promise.resolve(null)]).then(([memos,memo])=>{
+      if(cancelled)return;
+      const targets:JumpTarget[]=memos.filter(m=>m.deleted_at===null).map(m=>({id:m.id,kind:"memo",label:m.title||"無題",detail:m.tag?"#"+m.tag:"メモ",updatedAt:m.updated_at}));
+      if(memo)targets.push(...buildJumpRows(getEntryTree(memo.entries,"sentence","manual")));
+      setJumpTargets(targets);
+    }).catch(()=>{if(!cancelled)setJumpLoadError("メモを読み込めませんでした。閉じてもう一度お試しください。");}).finally(()=>{if(!cancelled)setJumpLoading(false);});
+    return()=>{cancelled=true;};
+  },[panel,currentMemoId]);
+  const changeJumpScope=(scope:"memos"|"rows")=>{
+    setJumpScope(scope);setQuery("");setSelectedIndex(0);setError("");
+    window.requestAnimationFrame(()=>searchRef.current?.focus({preventScroll:true}));
+  };
+  const runJump=async(target:JumpTarget)=>{
+    if(jumpBusyRef.current)return;
+    if(target.kind==="memo"&&target.id===currentMemoId){setPanel(null);return;}
+    // Inline edits deliberately stay open when the palette gets focus. Do not discard them.
+    if(document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")){
+      setError("編集中の項目があります。Escで戻り、保存してから移動してください。");return;
+    }
+    const pending=document.querySelector<HTMLTextAreaElement>(".outline__edit--pending");
+    if(pending?.value.trim()){
+      setError("書きかけのアウトラインがあります。先に置いてから移動してください。");return;
+    }
+    jumpBusyRef.current=true;setIsCreating(true);setError("");
+    try{
+      if(isEditor){
+        const saves:Promise<unknown>[]=[];
+        window.dispatchEvent(new CustomEvent("kakidas:before-jump",{detail:{memoId:currentMemoId,kind:target.kind,waitUntil:(p:Promise<unknown>)=>saves.push(p)}}));
+        await Promise.all(saves);
+      }
+      if(target.kind==="memo"){
+        const memo=await memoRepository.getMemo(target.id);
+        if(!memo)throw new Error("このメモは見つかりません。");
+        skipRestoreRef.current=true;setPanel(null);record("jump");
+        navigate("/memos/"+encodeURIComponent(target.id));
+      }else{
+        skipRestoreRef.current=true;setPanel(null);record("jump");
+        window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId:currentMemoId,rowId:target.id}})));
+      }
+    }catch(cause){setError(cause instanceof Error?cause.message:"移動できませんでした。");}
+    finally{jumpBusyRef.current=false;setIsCreating(false);}
+  };
+
   const runCommand = async (id: CommandId) => {
+    if(id==="jump"){openJump();return;}
     if (id === "help") { setPanel("help"); return; }
     if (id === "color" || id === "margin" || id === "seisho" || id === "grow" || id === "zoom") {
       const target=panel?context:captureContext();
@@ -170,6 +233,11 @@ export function KeyboardShortcuts() {
       const isPaletteKey = commandKey && !event.altKey && !event.shiftKey && key === "k";
       const isHelpKey = commandKey && !event.altKey && !event.shiftKey && (event.code === "Slash" || event.key === "/");
 
+      if (commandKey && event.altKey && !event.shiftKey && event.code==="KeyG" && !event.repeat) {
+        if(document.querySelector('[aria-modal="true"]')&&!panel)return;
+        if(jumpBusyRef.current)return;
+        event.preventDefault();if(panel==="jump")setPanel(null);else openJump();return;
+      }
       if (isPaletteKey) {
         if (document.querySelector('[aria-modal="true"]') && !panel) return;
         event.preventDefault();
@@ -185,6 +253,7 @@ export function KeyboardShortcuts() {
         return;
       }
       if (panel) {
+        if(jumpBusyRef.current)return;
         if (event.key === "Escape") { event.preventDefault(); setPanel(null); }
         return;
       }
@@ -221,7 +290,7 @@ export function KeyboardShortcuts() {
     const previousFocus = openingFocusRef.current;
     const unlock = lockBodyScroll();
     const frame = window.requestAnimationFrame(() => {
-      if (panel === "commands") searchRef.current?.focus({ preventScroll: true });
+      if (panel === "commands" || panel==="jump") searchRef.current?.focus({ preventScroll: true });
       else helpRef.current?.focus({ preventScroll: true });
     });
     return () => {
@@ -232,7 +301,7 @@ export function KeyboardShortcuts() {
   }, [panel]);
 
   useEffect(()=>{
-    if(panel==="commands")dialogRef.current?.querySelector(".command-palette__item--active")?.scrollIntoView({block:"nearest"});
+    if(panel==="commands"||panel==="jump")dialogRef.current?.querySelector(".command-palette__item--active")?.scrollIntoView({block:"nearest"});
   },[activeIndex,panel,query]);
 
   const handleDialogKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -248,18 +317,45 @@ export function KeyboardShortcuts() {
 
   return panel ? (
     <div className="command-palette-backdrop" role="presentation" onMouseDown={event => {
-      if (event.target === event.currentTarget) setPanel(null);
+      if (event.target === event.currentTarget && !jumpBusyRef.current) setPanel(null);
     }}>
       <section ref={dialogRef} className="command-palette" role="dialog" aria-modal="true"
         aria-labelledby="command-palette-title" onKeyDown={handleDialogKeys}>
         <header className="command-palette__header">
           <div>
             <span className="command-palette__eyebrow">KAKIDAS / COMMANDS</span>
-            <h2 id="command-palette-title">{panel === "commands" ? "何をする？" : "キーボード操作"}</h2>
+            <h2 id="command-palette-title">{panel === "jump" ? "どこへ行く？" : panel === "commands" ? "何をする？" : "キーボード操作"}</h2>
           </div>
-          <button ref={helpRef} className="command-palette__close" type="button" onClick={() => setPanel(null)} aria-label="閉じる">Esc ×</button>
+          <button ref={helpRef} className="command-palette__close" type="button" disabled={isCreating} onClick={() => setPanel(null)} aria-label="閉じる">Esc ×</button>
         </header>
-        {panel === "commands" ? (
+        {panel === "jump" ? (
+          <>
+            <div className="command-palette__jump-tabs" role="group" aria-label="検索範囲">
+              <button type="button" aria-pressed={jumpScope==="memos"} disabled={isCreating} onClick={()=>changeJumpScope("memos")}>メモ</button>
+              {isEditor && <button type="button" aria-pressed={jumpScope==="rows"} disabled={isCreating} onClick={()=>changeJumpScope("rows")}>このメモの論点</button>}
+            </div>
+            <input ref={searchRef} type="search" aria-label="移動先を検索" className="command-palette__search"
+              placeholder={jumpScope==="memos"?"メモのタイトル・タグ":"論点の言葉・親の見出し"}
+              value={query} onChange={e=>{setQuery(e.target.value);setSelectedIndex(0);setError("");}}
+              onKeyDown={e=>{
+                if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||e.key==="Process"||jumpBusyRef.current)return;
+                if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();setSelectedIndex((activeIndex+(e.key==="ArrowDown"?1:Math.max(1,resultCount)-1))%Math.max(1,resultCount));}
+                if(e.key==="Enter"&&jumpResults[activeIndex]){e.preventDefault();void runJump(jumpResults[activeIndex]);}
+              }}/>
+            <p className="command-palette__context">{jumpLoading?"読み込み中…":jumpScope==="memos"?"端末に保存されたメモ · 更新が新しい順":"現在のメモ · 折りたたまれた論点も検索"}</p>
+            <div className="command-palette__results" role="group" aria-label="移動先">
+              {jumpResults.map((target,index)=><button key={target.kind+":"+target.id} type="button" disabled={isCreating}
+                className={"command-palette__item"+(index===activeIndex?" command-palette__item--active":"")}
+                onMouseEnter={()=>setSelectedIndex(index)} onClick={()=>void runJump(target)}>
+                <span><strong>{target.label}</strong><small>{target.detail}</small></span>
+                {target.id===currentMemoId&&target.kind==="memo"?<kbd>現在</kbd>:<span aria-hidden="true">↵</span>}
+              </button>)}
+              {!jumpLoading&&!jumpLoadError&&!jumpResults.length&&<p className="command-palette__empty">一致する移動先がありません。</p>}
+            </div>
+            {(error||jumpLoadError)&&<p className="command-palette__error" role="alert">{error||jumpLoadError}</p>}
+            <footer className="command-palette__footer">↑ ↓ 選ぶ <span>Enter 移動</span><span>Esc 戻る</span></footer>
+          </>
+        ) : panel === "commands" ? (
           <>
             <input ref={searchRef} type="search" aria-label="操作を検索"
               className="command-palette__search" placeholder="操作を検索（例：色、段落、清書）"
@@ -289,7 +385,7 @@ export function KeyboardShortcuts() {
         ) : (
           <div className="command-palette__help">
             <p>まずは <strong>Ctrl/⌘ + K</strong> だけ覚えればOK。操作名を検索して実行できます。</p>
-            {COMMANDS.filter(command => command.id !== "help" && command.keys && (isEditor || command.id==="new-memo")).map(command =>
+            {COMMANDS.filter(command => command.id !== "help" && command.keys && (isEditor || command.id==="new-memo" || command.id==="jump")).map(command =>
               <div className="command-palette__help-row" key={command.id}>
                 <span>{command.label}</span><kbd>{command.keys}</kbd>
               </div>

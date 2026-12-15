@@ -192,6 +192,16 @@ export function useDraftPersistence({
     };
   }, [flush]);
 
+  useEffect(()=>{
+    const beforeJump=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;waitUntil:(p:Promise<unknown>)=>void}>).detail;
+      if(detail?.memoId!==memo_id)return;
+      detail.waitUntil((async()=>{await flush();if(dirtyRef.current)throw new Error("下書きを保存できないため、移動を中止しました。");})());
+    };
+    window.addEventListener("kakidas:before-jump",beforeJump);
+    return()=>window.removeEventListener("kakidas:before-jump",beforeJump);
+  },[memo_id,flush]);
+
   const markCommitted = useCallback(() => {
     clearTimers();
     dirtyRef.current = false;

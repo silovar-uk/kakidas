@@ -67,7 +67,7 @@ export type OutlineHandle = {
   /** 次の一行の入る場所を、読み上げ用の文にする。 */
   describeCaret(): string;
   /** 行を選んで見せる(行き先へ送る・結び目を灯す)。 */
-  revealRow(rowId: string): void;
+  revealRow(rowId: string, focus?: boolean): void;
   /** 項目の詳細・スマホのシートから、行を動かす・枝に集中する。 */
   moveRow(rowId: string, action: "indent" | "outdent" | "up" | "down"): void;
   selectForMobileToolbar(rowId: string): void;
@@ -890,9 +890,10 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     recordExternalEdit: (id: string, previous: string) => recordUndo({ type: "edit", id, previous }),
     recordExternalCreate: (id: string) => recordUndo({ type: "create", id }),
     recordExternalCompletion: (id: string, previous: boolean, changes: OutlineCompletionChange[]) => recordUndo({ type: "complete", id, previous, changes }),
-    revealRow: (rowId: string) => {
+    revealRow: (rowId: string, focus = false) => {
       const row = nodeById.get(rowId);
       if (!row) return;
+      if(focus){setZoomId(null);setCaret(siblingAfter(row));}
       // 畳まれた親の中にいるときは開く。
       setCollapsed((before) => {
         const next = new Set(before);
@@ -902,8 +903,9 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       });
       setSelectedId(rowId);
       window.requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(rowId)}"]`)
-          ?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        const element=document.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(rowId)}"]`);
+        if(focus)element?.focus({preventScroll:true});
+        element?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       });
     },
   }));
@@ -1786,7 +1788,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         onCompositionStart={event=>setFormatComposition(event.currentTarget.value)} onCompositionEnd={()=>setFormatComposition(null)}
         onFocus={() => { setPendingFocused(true); if (isMobileViewport()) setMobileToolbarTarget({ target: "pending" }); }}
         onKeyDown={onPendingKeyDown} onPaste={onPendingPaste}
-        onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
+        onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current || (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".command-palette"))) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
     </div>
   ) : null;
   const caretNode = deskNode || ghostOn || caretPreviewVisible ? (
