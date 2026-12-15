@@ -194,7 +194,8 @@ function SelectionFormatPalette({onAdd,onOpen,brush}:{onAdd:(inputs:QuickInput[]
   const memoId=selection.column.dataset.cfMemo;
   if(!memoId)return null;
   const left=Math.max(8,Math.min(selection.anchor.left,window.innerWidth-296));
-  const top=selection.anchor.top>72?selection.anchor.top-64:Math.min(selection.anchor.bottom+8,window.innerHeight-90);
+  const estimatedHeight=brush?116:72;
+  const top=Math.max(8,Math.min(selection.anchor.top>estimatedHeight?selection.anchor.top-estimatedHeight:selection.anchor.bottom+8,window.innerHeight-estimatedHeight-8));
   const close=()=>{dismissed.current=memoId+":"+selection.target+":"+selection.keyword;setSelection(null);setError("");};
   return <div className="cf-selection-palette" style={{left,top}} role="group" aria-label="選択した言葉を色分け" onMouseDown={e=>e.preventDefault()}>
     <div className="cf-selection-title"><span title={selection.keyword}>「{selection.keyword}」を含む行</span><button type="button" onClick={close} aria-label="色分けパレットを閉じる">×</button></div>

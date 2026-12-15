@@ -55,7 +55,7 @@ export type OutlineHandle = {
   hasPendingDraft(): boolean;
   restorePendingDraft(snapshot: EntryDraftSnapshot): void;
   /** 置いた後、次の一行を新しい行の下へ進める。置いた行のidを渡すと、描かれる前のTabにも効く。 */
-  advance(createdId?: string): void;
+  advance(createdId?: string, rootCount?: number): void;
   /** 直前の兄弟の子(末尾)へ。直前の兄弟がなければ何もしない。 */
   indentCaret(): void;
   /** 親の次の兄弟へ。範囲の一番上なら何もしない。 */
@@ -829,11 +829,11 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       lastInsertRef.current = position;
       return position;
     },
-    advance: (createdId?: string) => {
+    advance: (createdId?: string, rootCount = 1) => {
       const position = lastInsertRef.current ?? resolvedCaret();
       lastAdvanceRef.current = Date.now();
-      if (createdId) recentRef.current.set(createdId, { parentId: position.parentId, index: position.index, at: lastAdvanceRef.current });
-      setCaret({ parentId: position.parentId, index: position.index + 1 });
+      if (createdId) recentRef.current.set(createdId, { parentId: position.parentId, index: position.index + rootCount - 1, at: lastAdvanceRef.current });
+      setCaret({ parentId: position.parentId, index: position.index + rootCount });
     },
     indentCaret: () => {
       // Do not clamp a fresh, not-yet-rendered row's insertion position.

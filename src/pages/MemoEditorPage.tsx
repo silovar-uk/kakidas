@@ -1279,7 +1279,7 @@ export function MemoEditorPage() {
       if(template&&position&&outlineRef.current&&!metadata.tag&&!metadata.note&&!metadata.link_url&&!metadata.heading){
         const batch=await pasteOutlineBatch(template.items,position.parentId,position.index,{draftId});
         const lastRoot=[...batch.created].reverse().find(row=>row.parent_id===position.parentId);
-        if(lastRoot){outlineRef.current?.recordExternalPaste(batch);outlineRef.current?.advance(lastRoot.id);}
+        if(lastRoot){outlineRef.current?.recordExternalPaste(batch);outlineRef.current?.advance(lastRoot.id,template.items.filter(item=>item.depth===0).length);}
         setNotice(template.name+"を展開しました。Ctrl+Zでまとめて戻せます。");
         return lastRoot??batch.created[0];
       }
