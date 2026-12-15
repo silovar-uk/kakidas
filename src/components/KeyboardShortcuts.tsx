@@ -26,6 +26,8 @@ function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
   if (context.seisho) return false;
   if (templateFromCommand(id)) return true;
   if(id==="thought-lens")return !!context.row?.dataset.outlineId;
+  if(id==="thought-branch")return !!context.row?.dataset.outlineId&&!context.editingRow;
+  if(id==="logic-check")return true;
   if (id==="color") return context.color;
   if (id==="grow" || id==="zoom") return !!context.row && !context.editingRow && !!context.row.querySelector(id==="grow"?".outline__grow-action":".outline__zoom-action");
   if (id==="insert-time") return isTimeInsertField(context.field);
@@ -189,6 +191,12 @@ export function KeyboardShortcuts() {
     if(id==="bookmark-save"){await saveBookmark();return;}
     if(id==="bookmark-resume"){await resumeBookmark();return;}
     if(id==="jump"){openJump();return;}
+    if(id==="thought-branch"||id==="logic-check"){
+      const target=panel?context:captureContext();const rowId=target?.row?.dataset.outlineId??null;
+      if(!canRun(id,target,isEditor))return;
+      skipRestoreRef.current=true;setPanel(null);record(id);
+      window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:open-thought-branch",{detail:{memoId:currentMemoId,rowId,mode:id==="thought-branch"?"branch":"check"}})));return;
+    }
     if(id==="thought-lens"){
       const target=panel?context:captureContext();const rowId=target?.row?.dataset.outlineId;
       if(!rowId||!canRun(id,target,isEditor))return;

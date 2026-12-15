@@ -17,6 +17,8 @@ export const COMMANDS = [
   ...TEMPLATES.map(t=>({id:"template-"+t.id,label:t.name+"を展開",detail:t.items.length+"行の骨格をアウトラインに挿入（まとめてUndo可能）",keys:"",keywords:"テンプレート template "+t.aliases.join(" ")+" /"+t.name})),
   { id: "bookmark-save", label: "思考のしおりを挟む", detail: "現在のメモ・論点・入力位置を記憶", keys: "Ctrl/⌘ + Alt + B", keywords: "中断 保存 しおり bookmark pin" },
   { id: "bookmark-resume", label: "思考の続きを開く", detail: "最後に挟んだしおりへ戻る", keys: "Ctrl/⌘ + Alt + J", keywords: "再開 復元 しおり resume bookmark" },
+  { id: "thought-branch", label: "思考を分岐する", detail: "選択した枝を別案として比較・複製する", keys: "", keywords: "分岐 別案 比較 仮説 branch compare fork" },
+  { id: "logic-check", label: "論証の記入チェック", detail: "主張・根拠・論拠の見出しと本文を確認", keys: "", keywords: "論証 チェック 欠落 主張 根拠 論拠 logic argument" },
   { id: "thought-lens", label: "思考のレンズを開く", detail: "選択した論点の親子・段落・参考URLを見る", keys: "Ctrl/⌘ + Alt + L", keywords: "レンズ 関連 根拠 子論点 lens context evidence" },
   { id: "zoom", label: "選択した枝に集中", detail: "選択行以下に視野を絞る", keys: "", keywords: "集中 ズーム 論点 focus zoom" },
 ];

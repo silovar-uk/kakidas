@@ -908,6 +908,8 @@ export function EntryColumn({
     moveState: kind === "sentence" ? rowMoveStateOf(entry) : undefined,
     onZoom: kind === "sentence" ? (id: string) => outlineRef?.current?.zoomTo(id) : undefined,
     onLens: kind==="sentence" ? (rowId:string)=>window.dispatchEvent(new CustomEvent("kakidas:open-thought-lens",{detail:{memoId,rowId}})) : undefined,
+    onBranch: kind==="sentence" ? (rowId:string)=>{window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:open-thought-branch",{detail:{memoId,rowId,mode:"branch"}})));} : undefined,
+    onLogicCheck: kind==="sentence" ? (rowId:string)=>{window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:open-thought-branch",{detail:{memoId,rowId,mode:"check"}})));} : undefined,
     // 「段落にする」(結ばれていれば「段落を開く」)。見出しに行の文を入れて、段落の書き口を開く。
     onGrow: kind === "sentence" && onGrowRow ? (id: string) => onGrowRow(id) : undefined,
     growLabel: (bindings?.paragraphsByRowId.get(entry.id)?.length ?? 0) > 0 ? "段落を開く" : "段落にする",

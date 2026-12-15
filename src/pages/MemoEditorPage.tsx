@@ -12,6 +12,9 @@ import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
 import {normalizeBookmark,cursorRange,type ThoughtBookmark} from "../lib/thoughtBookmark.js";
+import {ThoughtBranchDialog} from "../components/ThoughtBranchDialog";
+import {buildBranchSource,checkArgument,type BranchSource} from "../lib/thoughtBranch.js";
+import type {OutlinePasteItem} from "../lib/outlinePaste.js";
 import {ThoughtLens} from "../components/ThoughtLens";
 import {buildThoughtLens} from "../lib/thoughtLens.js";
 import {TEMPLATES,templateFromSlash} from "../lib/outlineTemplates.js";
@@ -1169,6 +1172,26 @@ export function MemoEditorPage() {
     window.addEventListener("kakidas:open-thought-lens",open);
     return()=>window.removeEventListener("kakidas:open-thought-lens",open);
   },[memoId,isSeisho,allOutlineEntries]);
+  const [branchDialog,setBranchDialog]=useState<{memoId:string;rowId:string|null;mode:"branch"|"check";source:BranchSource|null}|null>(null);
+  const openBranchDialog=(rowId:string|null,mode:"branch"|"check")=>{
+    if(!memo||memo.id!==memoId||isSeisho)return;
+    const source=rowId?buildBranchSource(memo.entries,rowId):null;
+    if(mode==="branch"&&(!source||isSaving||isUploading||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()||
+      document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing"))){
+      setNotice("書きかけを先に保存し、保存済みの枝を選んでください。");return;
+    }
+    setThoughtLensTarget(null);setBranchDialog({memoId:memo.id,rowId,mode,source});
+  };
+  useEffect(()=>{setBranchDialog(null);},[memoId,isSeisho]);
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string|null;mode:"branch"|"check"}>).detail;
+      if(detail?.memoId!==memoId||!(detail.mode==="branch"||detail.mode==="check"))return;
+      openBranchDialog(detail.rowId,detail.mode);
+    };
+    window.addEventListener("kakidas:open-thought-branch",open);
+    return()=>window.removeEventListener("kakidas:open-thought-branch",open);
+  },[memo,memoId,isSeisho,isSaving,isUploading,draftsByKind,setNotice]);
   const rowNumberById = useMemo(() => {
     const numbers = new Map<string, string>();
     // A paragraph's linked row number must match the number users see in the outline.
@@ -1472,6 +1495,17 @@ export function MemoEditorPage() {
     window.addEventListener("kakidas:insert-template",insert);
     return()=>window.removeEventListener("kakidas:insert-template",insert);
   },[memoId,isSeisho,isSaving]);
+  const saveThoughtBranch=async(items:OutlinePasteItem[],source:BranchSource)=>{
+    if(!memo||!branchDialog||branchDialog.memoId!==memo.id||memo.id!==memoId||isSaving||isUploading||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()||
+      document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing"))throw new Error("先に書きかけを保存してください。");
+    if(!outlineRef.current)throw new Error("アウトラインを開いてから再実行してください。");
+    await deskQueueRef.current;
+    const batch=await pasteOutlineBatch(items,source.parentId,0,{branchGuard:{sourceId:source.sourceId,stamp:source.stamp}});
+    outlineRef.current?.recordExternalPaste(batch);
+    setBranchDialog(null);
+    if(batch.created[0])window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId,rowId:batch.created[0].id}})));
+    setNotice("元の枝を残して別案を挿入しました。Ctrl+Zでまとめて戻せます。");
+  };
   const locateFromThoughtLens=(kind:EntryKind,id:string)=>{
     if(isSaving||document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||
       (kind==="sentence"&&(draftsByKind.sentence||outlineRef.current?.hasPendingDraft()))){
@@ -1987,7 +2021,9 @@ export function MemoEditorPage() {
 
       </>}
 
-      {!isSeisho&&thoughtLensModel&&<ThoughtLens model={thoughtLensModel} onClose={()=>setThoughtLensTarget(null)} onInspect={rowId=>setThoughtLensTarget({memoId:memo.id,rowId})} onLocate={locateFromThoughtLens} onGrow={rowId=>{if(isSaving||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()){setNotice("書きかけを先に保存してください。");return;}setThoughtLensTarget(null);void growRow(rowId);}}/>}
+      {!isSeisho&&thoughtLensModel&&<ThoughtLens model={thoughtLensModel} onBranch={rowId=>openBranchDialog(rowId,"branch")} onCheck={rowId=>openBranchDialog(rowId,"check")} onClose={()=>setThoughtLensTarget(null)} onInspect={rowId=>setThoughtLensTarget({memoId:memo.id,rowId})} onLocate={locateFromThoughtLens} onGrow={rowId=>{if(isSaving||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()){setNotice("書きかけを先に保存してください。");return;}setThoughtLensTarget(null);void growRow(rowId);}}/>}
+
+      {!isSeisho&&branchDialog&&branchDialog.memoId===memo.id&&<ThoughtBranchDialog key={branchDialog.mode+":"+branchDialog.rowId} mode={branchDialog.mode} source={branchDialog.source} entries={memo.entries} check={branchDialog.rowId?checkArgument(memo.entries,branchDialog.rowId):null} checkAll={checkArgument(memo.entries)} onClose={()=>setBranchDialog(null)} onSave={saveThoughtBranch}/>}
 
       {WORKSPACE_KINDS.filter(kind => kind !== 'sentence').map((kind) => createPortal(
         <EntryComposer key={`${memo.id}:${kind}`}

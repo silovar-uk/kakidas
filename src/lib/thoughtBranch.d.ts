@@ -1,0 +1,11 @@
+import type {EntryRow} from "../types/memo";
+import type {OutlinePasteItem} from "./outlinePaste.js";
+export type BranchSource={sourceId:string;parentId:string|null;rows:{id:string;depth:number;content:string}[];stamp:string};
+export type BranchGuard={sourceId:string;stamp:string};
+export type ArgumentRole={role:string;required:boolean;status:"missing"|"empty"|"filled";rowIds:string[]};
+export type ArgumentCheck={scope:string;roles:ArgumentRole[];requiredFilled:number};
+export const MAX_BRANCH_ROWS:number;
+export function buildBranchSource(entries:EntryRow[],sourceId:string):BranchSource|null;
+export function makeBranchItems(source:BranchSource,name:string,values:string[]):OutlinePasteItem[];
+export function assertBranchGuard(entries:EntryRow[],items:OutlinePasteItem[],parentId:string|null,guard:BranchGuard):BranchSource;
+export function checkArgument(entries:EntryRow[],sourceId?:string|null):ArgumentCheck|null;

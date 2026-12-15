@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { BranchGuard } from "../lib/thoughtBranch.js";
 import type { OutlinePasteItem } from "../lib/outlinePaste.js";
 import type { OutlineCompletionChange } from "../lib/outlineCompletion.js";
 import {
@@ -289,7 +290,7 @@ export function useMemoDetail(memoId: string | undefined) {
 
   const pasteOutlineBatch = useCallback(async (
     items: OutlinePasteItem[], parentId: string | null, index: number,
-    options: { targetId?: string; expectedContent?: string; draftId?: string; metadata?: { tag?: string | null; note?: string; link_url?: string } } = {},
+    options: { targetId?: string; expectedContent?: string; draftId?: string; branchGuard?: BranchGuard; metadata?: { tag?: string | null; note?: string; link_url?: string } } = {},
   ): Promise<OutlinePasteBatchResult> => {
     if (!memoId) throw new Error("メモIDがありません。");
     return runWrite(async () => {
