@@ -491,3 +491,18 @@
 @media (prefers-reduced-motion: reduce) {
   .command-palette-backdrop { backdrop-filter: none; }
 }
+
+/* Palette 2.0: compact context hint, visible keyboard selection, quiet mobile layout. */
+.command-palette__context { margin: 0 23px 5px; font-size: 11px; color: var(--color-ink-2); }
+.command-palette__item--active { box-shadow: inset 3px 0 0 var(--color-ink-2); }
+.command-palette__item:focus-visible { outline: 2px solid var(--color-ink-2); outline-offset: -2px; }
+@media (max-width: 560px) {
+  .command-palette__context { margin-left: 15px; margin-right: 15px; }
+  .command-palette__item { min-height: 44px; }
+}
+
+.command-palette__jump-tabs { display:flex; gap:6px; margin:0 22px 12px; }
+.command-palette__jump-tabs button { flex:1; min-height:38px; border:1px solid var(--color-line); background:transparent; border-radius:8px; color:var(--color-ink-2); font:inherit; font-size:12px; cursor:pointer; }
+.command-palette__jump-tabs button[aria-pressed="true"] { background:var(--color-paper); border-color:var(--color-ink-2); color:var(--color-ink); font-weight:700; }
+.command-palette__jump-tabs button:focus-visible { outline:2px solid var(--color-ink-2); outline-offset:2px; }
+@media(max-width:560px){.command-palette__jump-tabs {margin-left:15px;margin-right:15px}.command-palette__jump-tabs button {min-height:44px}}

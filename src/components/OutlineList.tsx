@@ -24,6 +24,7 @@ import { numberMeaningfulOutline } from "../lib/outlineDisplay.js";
 import { foldableBranchesAtLevel, toggleFoldedLevel, parseFoldedIds } from "../lib/outlineFold.js";
 import { outlineEmphasisSegments, toggleOutlineEmphasis, stripOutlineEmphasis } from "../lib/outlineEmphasis.js";
 import { useDraftPersistence } from "../hooks/useDraftPersistence";
+import { templateFromSlash } from "../lib/outlineTemplates.js";
 import { buildEntryDraftId, type EntryDraftSnapshot } from "../repositories/draftRepository";
 import { flushSync } from "react-dom";
 import { hasMeaningfulEntryDraft } from "../repositories/draftRepository";
@@ -49,10 +50,12 @@ export type OutlineHandle = {
   /** 独立した書き口の代わりに、項目そのものへフォーカスする。 */
   focusInline(): void;
   pastePlainText(text: string): boolean;
+  insertTemplate(items: OutlinePasteItem[]): Promise<boolean>;
+  recordExternalPaste(batch: OutlinePasteBatchResult): void;
   hasPendingDraft(): boolean;
   restorePendingDraft(snapshot: EntryDraftSnapshot): void;
   /** 置いた後、次の一行を新しい行の下へ進める。置いた行のidを渡すと、描かれる前のTabにも効く。 */
-  advance(createdId?: string): void;
+  advance(createdId?: string, rootCount?: number): void;
   /** 直前の兄弟の子(末尾)へ。直前の兄弟がなければ何もしない。 */
   indentCaret(): void;
   /** 親の次の兄弟へ。範囲の一番上なら何もしない。 */
@@ -67,7 +70,7 @@ export type OutlineHandle = {
   /** 次の一行の入る場所を、読み上げ用の文にする。 */
   describeCaret(): string;
   /** 行を選んで見せる(行き先へ送る・結び目を灯す)。 */
-  revealRow(rowId: string): void;
+  revealRow(rowId: string, focus?: boolean, exitZoom?: boolean): void;
   /** 項目の詳細・スマホのシートから、行を動かす・枝に集中する。 */
   moveRow(rowId: string, action: "indent" | "outdent" | "up" | "down"): void;
   selectForMobileToolbar(rowId: string): void;
@@ -791,6 +794,25 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   useImperativeHandle(ref, () => ({
     focusInline,
     pastePlainText,
+    insertTemplate: async (items) => {
+      if(!onPasteOutlineBatch||disabled||busy||creatingRef.current||savingRef.current||editingId||pendingRef.current?.value.trim()||hasMeaningfulEntryDraft(pendingMeta)){
+        setMessage("書きかけを保存してからテンプレートを展開してください。");return false;
+      }
+      const position=pendingRef.current??resolvedCaret();
+      creatingRef.current=true;setPendingSaving(true);
+      try{
+        if(precedingEditSaveRef.current)await precedingEditSaveRef.current;
+        const batch=await onPasteOutlineBatch(items,position.parentId,position.index);
+        recordUndo({type:"paste",batch});
+        const next={parentId:position.parentId,index:position.index+items.filter(item=>item.depth===0).length,value:""};
+        changePending(next);setCaret(next);
+        setMessage(items.length+"行のテンプレートを展開しました。Ctrl+Zでまとめて戻せます。");
+        window.requestAnimationFrame(()=>pendingEditorRef.current?.focus({preventScroll:true}));
+        return true;
+      }catch(error){showError(error);return false;}
+      finally{creatingRef.current=false;setPendingSaving(false);}
+    },
+    recordExternalPaste: batch => recordUndo({type:"paste",batch}),
     hasPendingDraft: () => Boolean(pendingRef.current?.value.trim()),
     restorePendingDraft: (snapshot) => {
       const position = resolvedCaret();
@@ -807,11 +829,11 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       lastInsertRef.current = position;
       return position;
     },
-    advance: (createdId?: string) => {
+    advance: (createdId?: string, rootCount = 1) => {
       const position = lastInsertRef.current ?? resolvedCaret();
       lastAdvanceRef.current = Date.now();
-      if (createdId) recentRef.current.set(createdId, { parentId: position.parentId, index: position.index, at: lastAdvanceRef.current });
-      setCaret({ parentId: position.parentId, index: position.index + 1 });
+      if (createdId) recentRef.current.set(createdId, { parentId: position.parentId, index: position.index + rootCount - 1, at: lastAdvanceRef.current });
+      setCaret({ parentId: position.parentId, index: position.index + rootCount });
     },
     indentCaret: () => {
       // Do not clamp a fresh, not-yet-rendered row's insertion position.
@@ -890,20 +912,24 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     recordExternalEdit: (id: string, previous: string) => recordUndo({ type: "edit", id, previous }),
     recordExternalCreate: (id: string) => recordUndo({ type: "create", id }),
     recordExternalCompletion: (id: string, previous: boolean, changes: OutlineCompletionChange[]) => recordUndo({ type: "complete", id, previous, changes }),
-    revealRow: (rowId: string) => {
+    revealRow: (rowId: string, focus = false, exitZoom = focus) => {
       const row = nodeById.get(rowId);
       if (!row) return;
+      if(exitZoom)setZoomId(null);
+      if(focus&&!pendingRef.current?.value.trim())setCaret(siblingAfter(row));
       // 畳まれた親の中にいるときは開く。
       setCollapsed((before) => {
         const next = new Set(before);
         let parentId = row.parent_id;
-        while (parentId) { next.delete(parentId); parentId = nodeById.get(parentId)?.parent_id ?? null; }
+        const seen=new Set<string>([row.id]);
+        while (parentId&&!seen.has(parentId)) { seen.add(parentId);next.delete(parentId); parentId = nodeById.get(parentId)?.parent_id ?? null; }
         return next;
       });
       setSelectedId(rowId);
       window.requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(rowId)}"]`)
-          ?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        const element=document.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(rowId)}"]`);
+        if(focus)element?.focus({preventScroll:true});
+        element?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       });
     },
   }));
@@ -1380,7 +1406,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   };
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLDivElement>, row: EntryTreeNode) => {
-    if (disabled || busy || event.nativeEvent.isComposing) return;
+    if (disabled || busy || event.nativeEvent.isComposing || event.nativeEvent.keyCode===229 || event.key==="Process" || event.nativeEvent.getModifierState("AltGraph")) return;
     if (event.key === "Backspace" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
         !event.shiftKey && row.content.length === 0) {
       event.preventDefault();
@@ -1683,7 +1709,9 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     }
     if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       event.preventDefault();
-      void savePending(true);
+      const template=templateFromSlash(pendingRef.current?.value??"");
+      if(template&&onPasteOutlineBatch)void savePastedPending(template.items);
+      else void savePending(true);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (!pendingRef.current?.value.trim()) changePending(null);
@@ -1786,7 +1814,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         onCompositionStart={event=>setFormatComposition(event.currentTarget.value)} onCompositionEnd={()=>setFormatComposition(null)}
         onFocus={() => { setPendingFocused(true); if (isMobileViewport()) setMobileToolbarTarget({ target: "pending" }); }}
         onKeyDown={onPendingKeyDown} onPaste={onPendingPaste}
-        onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
+        onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current || (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".command-palette"))) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
     </div>
   ) : null;
   const caretNode = deskNode || ghostOn || caretPreviewVisible ? (

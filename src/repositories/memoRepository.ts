@@ -39,6 +39,7 @@ import {
   normalizeCompletion,
   nowIso,
 } from "../types/memo";
+import {assertBranchGuard,type BranchGuard} from "../lib/thoughtBranch.js";
 import type { OutlinePasteItem } from "../lib/outlinePaste.js";
 import { planOutlineCompletion, type OutlineCompletionChange } from "../lib/outlineCompletion.js";
 import {
@@ -151,7 +152,7 @@ export interface MemoRepository {
   setOutlineCompletion(entryId: string, completed: boolean): Promise<OutlineCompletionChange[]>;
   restoreOutlineCompletion(changes: OutlineCompletionChange[]): Promise<void>;
   pasteOutlineBatch(memoId: string, items: OutlinePasteItem[], parentId: string | null, index: number,
-    options?: { targetId?: string; expectedContent?: string; draftId?: string; metadata?: { tag?: string | null; note?: string; link_url?: string } }): Promise<OutlinePasteBatchResult>;
+    options?: { targetId?: string; expectedContent?: string; draftId?: string; branchGuard?: BranchGuard; metadata?: { tag?: string | null; note?: string; link_url?: string } }): Promise<OutlinePasteBatchResult>;
   undoOutlinePasteBatch(batch: OutlinePasteBatchResult): Promise<void>;
   redoOutlinePasteBatch(batch: OutlinePasteBatchResult): Promise<OutlinePasteBatchResult>;
   /** アウトラインの移動・階層変更を一括保存。子孫は親IDのまま追随する。 */
@@ -1039,7 +1040,7 @@ class IndexedDbMemoRepository implements MemoRepository {
    */
   async pasteOutlineBatch(
     memoId: string, items: OutlinePasteItem[], parentId: string | null, index: number,
-    options: { targetId?: string; expectedContent?: string; draftId?: string; metadata?: { tag?: string | null; note?: string; link_url?: string } } = {},
+    options: { targetId?: string; expectedContent?: string; draftId?: string; branchGuard?: BranchGuard; metadata?: { tag?: string | null; note?: string; link_url?: string } } = {},
   ): Promise<OutlinePasteBatchResult> {
     if (!items.length || items.some((item, i) =>
         !Number.isInteger(item.depth) || item.depth < 0 || (i === 0 && item.depth !== 0) ||
@@ -1055,7 +1056,12 @@ class IndexedDbMemoRepository implements MemoRepository {
     try {
       const memo = await requestToPromise(memoStore.get(memoId) as IDBRequest<MemoRow | undefined>);
       if (!memo || memo.deleted_at !== null) throw new Error("貼り付け先のメモが見つかりません。");
-      const entries = (await this.getEntriesForMemo(entryStore, memoId)).filter(row => row.deleted_at === null && row.kind === "sentence");
+      const allEntries=await this.getEntriesForMemo(entryStore,memoId);
+      const entries=allEntries.filter(row=>row.deleted_at===null&&row.kind==="sentence");
+      if(options.branchGuard){
+        if(options.targetId||options.draftId)throw new Error("分岐と既存項目の編集を同時に実行できません。");
+        assertBranchGuard(allEntries,items,parentId,options.branchGuard);
+      }
       const byId = new Map(entries.map(row => [row.id, row]));
       if (parentId !== null && !byId.has(parentId)) throw new Error("貼り付け先の親項目が見つかりません。");
       const target = options.targetId ? byId.get(options.targetId) : undefined;
@@ -1074,6 +1080,7 @@ class IndexedDbMemoRepository implements MemoRepository {
       const result: OutlinePasteBatchResult = { memo_id: memoId, created: [] };
       const createdAtDepth: string[] = [];
       let rootIndex = Math.max(0, Math.min(Math.floor(index), getSiblings(parentId).length));
+      if(options.branchGuard)rootIndex=getSiblings(parentId).findIndex(row=>row.id===options.branchGuard!.sourceId)+1;
       let first = 0;
       if (target) {
         result.edited = { id: target.id, before: target.content, after: items[0].content.trim() };

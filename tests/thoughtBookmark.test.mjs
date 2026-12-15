@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {fingerprint,cursorRange,normalizeBookmark,normalizeBookmarks,putBookmark,readBookmarks,BOOKMARK_KEY} from "../src/lib/thoughtBookmark.js";
+const b=(memoId="m1",savedAt="2026-12-15T01:00:00.000Z")=>({memoId,kind:"sentence",anchor:"row",entryId:"row",title:"メモ",label:"論点",savedAt,cursor:{field:"row-edit",start:1,end:2,fingerprint:fingerprint("日本語")}});
+test("cursor only restored against unchanged text",()=>{assert.deepEqual(cursorRange(b().cursor,"日本語"),[1,2]);assert.equal(cursorRange(b().cursor,"日本話"),null);assert.equal(cursorRange({...b().cursor,end:9},"日本語"),null);});
+test("invalid bookmarks and cursor data are safely ignored",()=>{assert.equal(normalizeBookmark({...b(),entryId:null}),null);assert.equal(normalizeBookmark({...b(),savedAt:"invalid"}),null);assert.equal(normalizeBookmark({...b(),cursor:{...b().cursor,start:-1}}).cursor,null);assert.deepEqual(readBookmarks({getItem:()=>"{broken"}),[]);});
+test("one bookmark per memo; recent eight retained",()=>{const items=Array.from({length:10},(_,i)=>b("m"+i,new Date(Date.UTC(2026,11,15,1,i)).toISOString()));const updated=putBookmark(items,b("m0","2026-12-15T02:00:00.000Z"));assert.equal(updated.length,8);assert.equal(updated[0].memoId,"m0");assert.equal(updated.filter(x=>x.memoId==="m0").length,1);assert.deepEqual(normalizeBookmarks(updated),updated);assert.deepEqual(readBookmarks({getItem:key=>key===BOOKMARK_KEY?JSON.stringify(updated):null}),updated);});

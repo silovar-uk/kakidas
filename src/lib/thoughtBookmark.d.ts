@@ -1,0 +1,11 @@
+import type {EntryKind} from "../types/memo";
+export type BookmarkCursor={field:"body"|"heading"|"pending"|"row-edit"|"title";start:number;end:number;fingerprint:string};
+export type ThoughtBookmark={memoId:string;kind:EntryKind;anchor:"memo"|"title"|"row"|"entry"|"draft";entryId:string|null;title:string;label:string;savedAt:string;cursor:BookmarkCursor|null};
+export const BOOKMARK_KEY:string;
+export const MAX_BOOKMARKS:number;
+export function fingerprint(value:string):string;
+export function normalizeBookmark(raw:unknown):ThoughtBookmark|null;
+export function normalizeBookmarks(raw:unknown):ThoughtBookmark[];
+export function readBookmarks(storage:Pick<Storage,"getItem">):ThoughtBookmark[];
+export function putBookmark(previous:ThoughtBookmark[],bookmark:ThoughtBookmark):ThoughtBookmark[];
+export function cursorRange(cursor:BookmarkCursor|null,value:string):[number,number]|null;

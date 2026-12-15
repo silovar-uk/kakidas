@@ -11,6 +11,13 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
+import {normalizeBookmark,cursorRange,type ThoughtBookmark} from "../lib/thoughtBookmark.js";
+import {ThoughtBranchDialog} from "../components/ThoughtBranchDialog";
+import {buildBranchSource,checkArgument,type BranchSource} from "../lib/thoughtBranch.js";
+import type {OutlinePasteItem} from "../lib/outlinePaste.js";
+import {ThoughtLens} from "../components/ThoughtLens";
+import {buildThoughtLens} from "../lib/thoughtLens.js";
+import {TEMPLATES,templateFromSlash} from "../lib/outlineTemplates.js";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
@@ -90,6 +97,7 @@ type EditorNavigationState = {
   focusComposer?: boolean;
   /** 新しいメモへ展開した時、元の区分で続きを書けるようにする。 */
   activeKind?: EntryKind;
+  thoughtBookmark?: ThoughtBookmark;
 };
 
 function getNavigationKind(state: EditorNavigationState | null): EntryKind {
@@ -1150,6 +1158,40 @@ export function MemoEditorPage() {
 
   /** 結び目: 段落の見出しが、アウトラインの1行と同じ文なら結ぶ。データは変えず、毎回求める。 */
   const bindings = useMemo(() => getOutlineBindings(memo?.entries ?? []), [memo?.entries]);
+  const [thoughtLensTarget,setThoughtLensTarget]=useState<{memoId:string;rowId:string}|null>(null);
+  const thoughtLensModel=useMemo(()=>thoughtLensTarget?.memoId===memo?.id&&thoughtLensTarget?
+    buildThoughtLens(allOutlineEntries,memo?.entries??[],bindings,thoughtLensTarget.rowId,getReferenceUrlKey):null,
+    [thoughtLensTarget,memo,allOutlineEntries,bindings]);
+  useEffect(()=>{setThoughtLensTarget(null);},[memoId,isSeisho]);
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string}>).detail;
+      if(detail?.memoId!==memoId||isSeisho||!allOutlineEntries.some(row=>row.id===detail.rowId))return;
+      setThoughtLensTarget(detail);
+    };
+    window.addEventListener("kakidas:open-thought-lens",open);
+    return()=>window.removeEventListener("kakidas:open-thought-lens",open);
+  },[memoId,isSeisho,allOutlineEntries]);
+  const [branchDialog,setBranchDialog]=useState<{memoId:string;rowId:string|null;mode:"branch"|"check";source:BranchSource|null}|null>(null);
+  const openBranchDialog=(rowId:string|null,mode:"branch"|"check")=>{
+    if(!memo||memo.id!==memoId||isSeisho)return;
+    const source=rowId?buildBranchSource(memo.entries,rowId):null;
+    if(mode==="branch"&&(!source||isSaving||isUploading||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()||
+      document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing"))){
+      setNotice("書きかけを先に保存し、保存済みの枝を選んでください。");return;
+    }
+    setThoughtLensTarget(null);setBranchDialog({memoId:memo.id,rowId,mode,source});
+  };
+  useEffect(()=>{setBranchDialog(null);},[memoId,isSeisho]);
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string|null;mode:"branch"|"check"}>).detail;
+      if(detail?.memoId!==memoId||!(detail.mode==="branch"||detail.mode==="check"))return;
+      openBranchDialog(detail.rowId,detail.mode);
+    };
+    window.addEventListener("kakidas:open-thought-branch",open);
+    return()=>window.removeEventListener("kakidas:open-thought-branch",open);
+  },[memo,memoId,isSeisho,isSaving,isUploading,draftsByKind,setNotice]);
   const rowNumberById = useMemo(() => {
     const numbers = new Map<string, string>();
     // A paragraph's linked row number must match the number users see in the outline.
@@ -1251,6 +1293,19 @@ export function MemoEditorPage() {
   );
   /** 続けて打ってEnterを重ねても、置く順番と位置(次の一行)が前後しないよう、ひとつずつ置く。 */
   const deskQueueRef=useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(()=>{
+    const beforeJump=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;kind:string;waitUntil:(p:Promise<unknown>)=>void}>).detail;
+      if(detail?.memoId!==memoId)return;
+      detail.waitUntil((async()=>{
+        if(isSaving)throw new Error("保存中です。保存が完了してから移動してください。");
+        if(detail.kind==="row"&&(draftsByKind.sentence||outlineRef.current?.hasPendingDraft()))throw new Error("アウトラインに書きかけがあります。先に置いてから論点へ移動してください。");
+        await deskQueueRef.current;await saveTitle(latestTitleRef.current);
+      })());
+    };
+    window.addEventListener("kakidas:before-jump",beforeJump);
+    return()=>window.removeEventListener("kakidas:before-jump",beforeJump);
+  },[memoId,isSaving,draftsByKind,saveTitle]);
   const handleDeskCreate=(content:string,metadata:import('../types/memo').EntryCreateMetadata,draftId:string,kind:EntryKind='sentence',entryId?:string)=>{
     const run=deskQueueRef.current.then(()=>createFromDesk(content,metadata,draftId,kind,entryId));
     deskQueueRef.current=run.catch(()=>undefined);
@@ -1261,6 +1316,14 @@ export function MemoEditorPage() {
     if(kind==='sentence'){
       // 次の一行の位置へ置き、次の一行を新しい行の下へ進める。
       const position=outlineRef.current?.insertPosition();
+      const template=templateFromSlash(content);
+      if(template&&position&&outlineRef.current&&!metadata.tag&&!metadata.note&&!metadata.link_url&&!metadata.heading){
+        const batch=await pasteOutlineBatch(template.items,position.parentId,position.index,{draftId});
+        const lastRoot=[...batch.created].reverse().find(row=>row.parent_id===position.parentId);
+        if(lastRoot){outlineRef.current?.recordExternalPaste(batch);outlineRef.current?.advance(lastRoot.id,template.items.filter(item=>item.depth===0).length);}
+        setNotice(template.name+"を展開しました。Ctrl+Zでまとめて戻せます。");
+        return lastRoot??batch.created[0];
+      }
       created=await createEntry('sentence',content,metadata,position?.parentId??null,'bottom',draftId,entryId,position?.index);
       outlineRef.current?.advance(created.id);
       outlineRef.current?.recordExternalCreate(created.id);
@@ -1392,6 +1455,139 @@ export function MemoEditorPage() {
     lens(rowId,...(bindings.paragraphsByRowId.get(rowId)??[]).map(paragraph=>paragraph.id));
     window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>outlineRef.current?.revealRow(rowId)));
   };
+  const [quickJumpRow,setQuickJumpRow]=useState<string|null>(null);
+  useEffect(()=>{
+    const handle=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string}>).detail;
+      if(detail?.memoId!==memoId)return;
+      if(!allOutlineEntries.some(row=>row.id===detail.rowId)){setNotice("論点が見つかりません。");return;}
+      if(isSeisho)setSearchParams(previous=>{const next=new URLSearchParams(previous);next.delete("view");return next;});
+      setCollapsedEntryColumns(previous=>previous.sentence?{...previous,sentence:false}:previous);
+      setActiveKind("sentence");setDeskSlot("sentence");
+      if(!entriesByKind.sentence.some(row=>row.id===detail.rowId))setShowCompletedOutline(true);
+      setQuickJumpRow(detail.rowId);
+    };
+    window.addEventListener("kakidas:jump-to-row",handle);
+    return()=>window.removeEventListener("kakidas:jump-to-row",handle);
+  },[memoId,allOutlineEntries,entriesByKind.sentence,isSeisho,setSearchParams]);
+  useEffect(()=>{
+    if(!quickJumpRow||isSeisho||collapsedEntryColumns.sentence||!entriesByKind.sentence.some(row=>row.id===quickJumpRow))return;
+    const frame=window.requestAnimationFrame(()=>{
+      if(!outlineRef.current)return;
+      outlineRef.current.revealRow(quickJumpRow,true);
+      lens(quickJumpRow);setQuickJumpRow(null);
+    });
+    return()=>window.cancelAnimationFrame(frame);
+  },[quickJumpRow,isSeisho,collapsedEntryColumns.sentence,entriesByKind.sentence,activeKind,lens]);
+  useEffect(()=>{
+    const insert=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;templateId:string}>).detail;
+      if(detail?.memoId!==memoId)return;
+      const template=TEMPLATES.find(t=>t.id===detail.templateId);
+      if(!template||isSeisho)return;
+      if(isSaving||!deskRefs.current.sentence?.isEmpty()||outlineRef.current?.hasPendingDraft()){
+        setNotice("書きかけを保存してからテンプレートを展開してください。");return;
+      }
+      flushSync(()=>{setCollapsedEntryColumns(previous=>previous.sentence?{...previous,sentence:false}:previous);setActiveKind("sentence");setDeskSlot("sentence");});
+      if(outlineRef.current)void outlineRef.current.insertTemplate(template.items);
+      else setNotice("アウトラインを開いてから、もう一度実行してください。");
+    };
+    window.addEventListener("kakidas:insert-template",insert);
+    return()=>window.removeEventListener("kakidas:insert-template",insert);
+  },[memoId,isSeisho,isSaving]);
+  const saveThoughtBranch=async(items:OutlinePasteItem[],source:BranchSource)=>{
+    if(!memo||!branchDialog||branchDialog.memoId!==memo.id||memo.id!==memoId||isSaving||isUploading||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()||
+      document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing"))throw new Error("先に書きかけを保存してください。");
+    if(!outlineRef.current)throw new Error("アウトラインを開いてから再実行してください。");
+    await deskQueueRef.current;
+    const batch=await pasteOutlineBatch(items,source.parentId,0,{branchGuard:{sourceId:source.sourceId,stamp:source.stamp}});
+    outlineRef.current?.recordExternalPaste(batch);
+    setBranchDialog(null);
+    if(batch.created[0])window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId,rowId:batch.created[0].id}})));
+    setNotice("元の論点を残して別案を挿入しました。Ctrl+Zでまとめて取り消せます。");
+  };
+  const locateFromThoughtLens=(kind:EntryKind,id:string)=>{
+    if(isSaving||document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||
+      (kind==="sentence"&&(draftsByKind.sentence||outlineRef.current?.hasPendingDraft()))){
+      setNotice("書きかけを保存してから移動してください。");return;
+    }
+    if(kind==="sentence"){
+      window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId,rowId:id}}));
+    }else{
+      const target=memo?.entries.find(row=>row.id===id&&row.kind===kind&&row.deleted_at===null);
+      if(!target)return;
+      flushSync(()=>{
+        setCollapsedEntryColumns(previous=>previous[kind]?{...previous,[kind]:false}:previous);
+        if(kind==="word")setMediumUrlExpanded(true);
+        if(target.is_completed)setHideCompletedEntries(false);
+        setActiveKind(kind);
+      });
+      lens(id);
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+        const target=document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"]`);
+        target?.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+        if(!target)setNotice("項目が見つかりません。タグの折りたたみを確認してください。");
+      }));
+    }
+    setThoughtLensTarget(null);
+  };
+  const handledBookmarkKey=useRef("");
+  const [resumeTarget,setResumeTarget]=useState<{key:string;bookmark:ThoughtBookmark}|null>(null);
+  useEffect(()=>{
+    const bookmark=normalizeBookmark((location.state as EditorNavigationState|null)?.thoughtBookmark);
+    if(!bookmark||isLoading||!memo||memo.id!==memoId||bookmark.memoId!==memo.id||handledBookmarkKey.current===location.key)return;
+    handledBookmarkKey.current=location.key;
+    setCollapsedEntryColumns(previous=>previous[bookmark.kind]?{...previous,[bookmark.kind]:false}:previous);
+    if(bookmark.kind==="word")setMediumUrlExpanded(true);
+    setActiveKind(bookmark.kind);setDeskSlot(bookmark.kind);
+    const entry=bookmark.entryId?memo.entries.find(item=>item.id===bookmark.entryId&&item.deleted_at===null&&item.kind===bookmark.kind):null;
+    if(entry?.is_completed){if(bookmark.kind==="sentence")setShowCompletedOutline(true);else setHideCompletedEntries(false);}
+    if(bookmark.entryId&&!entry){setNotice("保存した項目が削除されているため、メモを開きました。");return;}
+    setResumeTarget({key:location.key,bookmark});
+  },[location.key,location.state,isLoading,memo,memoId]);
+  useEffect(()=>{
+    if(!resumeTarget||isSeisho||resumeTarget.key!==location.key||resumeTarget.bookmark.memoId!==memoId||collapsedEntryColumns[resumeTarget.bookmark.kind])return;
+    const b=resumeTarget.bookmark;
+    let frame=0,attempts=0,cancelled=false,located=false;
+    const cancel=()=>{cancelled=true;cancelAnimationFrame(frame);setResumeTarget(previous=>previous?.key===resumeTarget.key?null:previous);};
+    const finish=(message?:string)=>{cancelled=true;if(message)setNotice(message);setResumeTarget(previous=>previous?.key===resumeTarget.key?null:previous);};
+    const run=()=>{
+      if(cancelled)return;attempts++;
+      if(b.anchor==="memo"){finish("保存した作業位置を開きました。");return;}
+      if(b.anchor==="row"&&!located){
+        if(!entriesByKind.sentence.some(row=>row.id===b.entryId)||!outlineRef.current){if(attempts<90){frame=requestAnimationFrame(run);return;}finish("論点を表示できませんでした。");return;}
+        outlineRef.current.revealRow(b.entryId!,false,true);lens(b.entryId!);located=true;frame=requestAnimationFrame(run);return;
+      }
+      const item=b.entryId?document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(b.entryId)}"]`):null;
+      let field:HTMLInputElement|HTMLTextAreaElement|null=null;
+      if(b.anchor==="title")field=titleInputRef.current;
+      else if(b.anchor==="row"&&b.cursor?.field==="row-edit")field=item?.querySelector<HTMLTextAreaElement>(".outline__edit")??null;
+      else if(b.anchor==="draft"){
+        if(b.kind==="sentence")field=document.querySelector<HTMLTextAreaElement>(".outline__edit--pending");
+        else{
+          const desk=document.querySelector<HTMLElement>(`.entry-composer--desk[data-slot="${b.kind}"]`);
+          field=desk?.querySelector<HTMLInputElement|HTMLTextAreaElement>(b.cursor?.field==="heading"?".entry-composer__paragraph-title":".entry-composer__textarea")??null;
+        }
+      }
+      const range=field?cursorRange(b.cursor,field.value):null;
+      if(field&&(!b.cursor||range)){
+        field.focus({preventScroll:true});if(range)field.setSelectionRange(...range);
+        field.scrollIntoView({block:"nearest",behavior:"auto"});finish("保存した作業位置を開きました。");return;
+      }
+      if(item&&b.anchor!=="draft"&&(!b.cursor||attempts>=90)){
+        item.scrollIntoView({block:"center",behavior:"auto"});lens(b.entryId!);
+        if(b.anchor==="row"&&!item.querySelector(".outline__edit"))item.focus({preventScroll:true});
+        finish(b.cursor?"論点へ戻りました。入力内容が変わったため、カーソル位置は復元していません。":"保存した作業位置を開きました。");return;
+      }
+      if(attempts<90){frame=requestAnimationFrame(run);return;}
+      if(field)field.scrollIntoView({block:"nearest",behavior:"auto"});
+      finish("メモ・入力欄を開きました。元の入力位置は復元できませんでした。");
+    };
+    // Never steal focus if the user has already resumed work.
+    window.addEventListener("pointerdown",cancel,{once:true,capture:true});window.addEventListener("keydown",cancel,{once:true,capture:true});
+    frame=requestAnimationFrame(run);
+    return()=>{cancelled=true;cancelAnimationFrame(frame);window.removeEventListener("pointerdown",cancel,true);window.removeEventListener("keydown",cancel,true);};
+  },[resumeTarget,location.key,memoId,isSeisho,collapsedEntryColumns,entriesByKind.sentence,lens,setNotice]);
   const jumpToCitation=(refId:string)=>{
     const rowId=citationRowIds.get(refId)?.[0];
     if(!rowId)return;
@@ -1590,6 +1786,7 @@ export function MemoEditorPage() {
       className={`app-shell editor-page ${
         compactEntryView ? "editor-page--compact" : ""
       } ${isSeisho ? "editor-page--seisho" : ""}`}
+      data-bookmark-kind={effectiveSlot} data-bookmark-memo={memo.id}
     >
       <header className="editor-header editor-header--shitate">
         <Link to="/" className="back-link" aria-label="メモ一覧へ戻る" title="メモ一覧へ" onClick={e=>{e.preventDefault();void handleReturnToMemoList()}}><BackIcon /></Link>
@@ -1609,7 +1806,7 @@ export function MemoEditorPage() {
         <span className="save-status" aria-live="polite" data-state={isSaving?"wet":"dry"}>{isSaving?'保存中…':'保存済み'}</span>
         <button type="button" className="editor-header__seisho" aria-label="清書にする" onClick={()=>toggleSeisho(!isSeisho)}>清書</button>
         <button type="button" className="editor-header__margin" aria-label="余白を開く" onClick={()=>window.dispatchEvent(new Event('kakidas:open-margin'))}>余白</button>
-        <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作 <kbd>⌘K</kbd></button>
+        <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作検索 <kbd>⌘K</kbd></button>
         <MemoActionsMenu cloudEnabled={Boolean(user)}
           attention={memo.sync_meta?.cloud_state==='conflict'?'クラウドとの差分があります':null}
           sortMode={entrySortMode} onSort={setEntrySortMode}
@@ -1823,6 +2020,10 @@ export function MemoEditorPage() {
       </section>
 
       </>}
+
+      {!isSeisho&&thoughtLensModel&&<ThoughtLens model={thoughtLensModel} onBranch={rowId=>openBranchDialog(rowId,"branch")} onCheck={rowId=>openBranchDialog(rowId,"check")} onClose={()=>setThoughtLensTarget(null)} onInspect={rowId=>setThoughtLensTarget({memoId:memo.id,rowId})} onLocate={locateFromThoughtLens} onGrow={rowId=>{if(isSaving||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()){setNotice("書きかけを先に保存してください。");return;}setThoughtLensTarget(null);void growRow(rowId);}}/>}
+
+      {!isSeisho&&branchDialog&&branchDialog.memoId===memo.id&&<ThoughtBranchDialog key={branchDialog.mode+":"+branchDialog.rowId} mode={branchDialog.mode} source={branchDialog.source} entries={memo.entries} check={branchDialog.rowId?checkArgument(memo.entries,branchDialog.rowId):null} checkAll={checkArgument(memo.entries)} onClose={()=>setBranchDialog(null)} onSave={saveThoughtBranch}/>}
 
       {WORKSPACE_KINDS.filter(kind => kind !== 'sentence').map((kind) => createPortal(
         <EntryComposer key={`${memo.id}:${kind}`}

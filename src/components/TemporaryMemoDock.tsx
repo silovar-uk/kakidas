@@ -262,7 +262,7 @@ export function TemporaryMemoDock() {
     if(!memoId)return;
     const open=()=>{setIsOpen(true);requestAnimationFrame(()=>textareaRef.current?.focus({preventScroll:true}))};
     const shortcut=(event:KeyboardEvent)=>{
-      if(event.altKey&&!event.ctrlKey&&!event.metaKey&&event.key.toLowerCase()==='q'&&!event.isComposing){
+      if(!event.defaultPrevented&&!event.repeat&&event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.code==='KeyQ'&&!event.isComposing&&event.key!=='Process'&&event.keyCode!==229&&!event.getModifierState('AltGraph')&&!document.querySelector('[aria-modal="true"]:not(.temporary-memo-panel), dialog[open]')){
         event.preventDefault();setIsOpen(current=>!current);
       }
     };
@@ -270,6 +270,15 @@ export function TemporaryMemoDock() {
     window.addEventListener('keydown',shortcut);
     return()=>{window.removeEventListener('kakidas:open-margin',open);window.removeEventListener('keydown',shortcut)};
   },[memoId]);
+
+  useEffect(()=>{
+    const beforeJump=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;kind:string;waitUntil:(p:Promise<unknown>)=>void}>).detail;
+      if(detail?.memoId===memoId&&memoId&&detail.kind==="memo"&&!isLoading)detail.waitUntil(saveNow());
+    };
+    window.addEventListener("kakidas:before-jump",beforeJump);
+    return()=>window.removeEventListener("kakidas:before-jump",beforeJump);
+  },[memoId,isLoading,saveNow]);
 
   const clearTemporaryMemo = async () => {
     if (!memoId || isSaving) return;

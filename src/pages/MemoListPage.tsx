@@ -20,6 +20,7 @@ import { MemoDeleteDialog } from "../components/MemoDeleteDialog";
 import { MemoCardMenu } from "../components/MemoCardMenu";
 import { NoticeToast } from "../components/NoticeToast";
 import { useCloudMemos } from "../hooks/useCloudMemos";
+import {BookmarkHome} from "../components/BookmarkHome";
 import { useMemos } from "../hooks/useMemos";
 import {
   refreshCloudSyncStates,
@@ -1070,7 +1071,7 @@ export function MemoListPage() {
         </Link>
 
         <div className="app-header__right">
-          <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作 <kbd>⌘K</kbd></button>
+          <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作検索 <kbd>⌘K</kbd></button>
           <button
             type="button"
             className={`cloud-account-button ${user ? "cloud-account-button--signed-in" : ""}`}
@@ -1095,6 +1096,7 @@ export function MemoListPage() {
         </button>
       </section>
 
+      <BookmarkHome memos={memos}/>
       <a
         href="/argument/"
         className="secondary-button"
