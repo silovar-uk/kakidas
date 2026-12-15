@@ -1522,7 +1522,7 @@ export function MemoEditorPage() {
       if(b.anchor==="memo"){finish("しおりから再開しました。");return;}
       if(b.anchor==="row"&&!located){
         if(!entriesByKind.sentence.some(row=>row.id===b.entryId)||!outlineRef.current){if(attempts<90){frame=requestAnimationFrame(run);return;}finish("論点を表示できませんでした。");return;}
-        outlineRef.current.revealRow(b.entryId!,false);lens(b.entryId!);located=true;frame=requestAnimationFrame(run);return;
+        outlineRef.current.revealRow(b.entryId!,false,true);lens(b.entryId!);located=true;frame=requestAnimationFrame(run);return;
       }
       const item=b.entryId?document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(b.entryId)}"]`):null;
       let field:HTMLInputElement|HTMLTextAreaElement|null=null;
@@ -1532,7 +1532,7 @@ export function MemoEditorPage() {
         if(b.kind==="sentence")field=document.querySelector<HTMLTextAreaElement>(".outline__edit--pending");
         else{
           const desk=document.querySelector<HTMLElement>(`.entry-composer--desk[data-slot="${b.kind}"]`);
-          field=desk?.querySelector<HTMLInputElement|HTMLTextAreaElement>(b.cursor?.field==="heading"?".entry-composer__paragraph-title":".entry-composer__textarea, input[type=url], input[type=text]")??null;
+          field=desk?.querySelector<HTMLInputElement|HTMLTextAreaElement>(b.cursor?.field==="heading"?".entry-composer__paragraph-title":".entry-composer__textarea")??null;
         }
       }
       const range=field?cursorRange(b.cursor,field.value):null;

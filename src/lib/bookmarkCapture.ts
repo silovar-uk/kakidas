@@ -13,7 +13,7 @@ export function captureBookmark(memoId:string,field:HTMLElement|null,selectedRow
  let cursorField:BookmarkCursor["field"]|null=null;
  if(active?.matches(".memo-title-input")){anchor="title";cursorField="title";label="タイトル";}
  else if(active?.matches(".outline__edit--pending")){anchor="draft";cursorField="pending";label="アウトラインの下書き";}
- else if(active?.closest(".entry-composer--desk")&&active.matches("textarea,input")){
+ else if(active?.closest(".entry-composer--desk")&&active.matches(".entry-composer__textarea,.entry-composer__paragraph-title")){
   anchor="draft";cursorField=active.matches(".entry-composer__paragraph-title")?"heading":"body";label=kind==="paragraph"?"段落の下書き":kind==="word"?"参考URLの下書き":"アウトラインの下書き";
  }else if(row?.dataset.outlineId&&kind==="sentence"){anchor="row";entryId=row.dataset.outlineId;label=row.querySelector(".outline__content")?.textContent??row.querySelector<HTMLTextAreaElement>(".outline__edit")?.value??"論点";if(active?.matches(".outline__edit"))cursorField="row-edit";}
  else if(item?.dataset.entryId&&column&&kind!=="sentence"){anchor="entry";entryId=item.dataset.entryId;label=item.querySelector(".entry-item__heading,.entry-item__reference-link")?.textContent??"項目";}

@@ -70,7 +70,7 @@ export type OutlineHandle = {
   /** 次の一行の入る場所を、読み上げ用の文にする。 */
   describeCaret(): string;
   /** 行を選んで見せる(行き先へ送る・結び目を灯す)。 */
-  revealRow(rowId: string, focus?: boolean): void;
+  revealRow(rowId: string, focus?: boolean, exitZoom?: boolean): void;
   /** 項目の詳細・スマホのシートから、行を動かす・枝に集中する。 */
   moveRow(rowId: string, action: "indent" | "outdent" | "up" | "down"): void;
   selectForMobileToolbar(rowId: string): void;
@@ -912,15 +912,17 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     recordExternalEdit: (id: string, previous: string) => recordUndo({ type: "edit", id, previous }),
     recordExternalCreate: (id: string) => recordUndo({ type: "create", id }),
     recordExternalCompletion: (id: string, previous: boolean, changes: OutlineCompletionChange[]) => recordUndo({ type: "complete", id, previous, changes }),
-    revealRow: (rowId: string, focus = false) => {
+    revealRow: (rowId: string, focus = false, exitZoom = focus) => {
       const row = nodeById.get(rowId);
       if (!row) return;
-      if(focus){setZoomId(null);setCaret(siblingAfter(row));}
+      if(exitZoom)setZoomId(null);
+      if(focus&&!pendingRef.current?.value.trim())setCaret(siblingAfter(row));
       // 畳まれた親の中にいるときは開く。
       setCollapsed((before) => {
         const next = new Set(before);
         let parentId = row.parent_id;
-        while (parentId) { next.delete(parentId); parentId = nodeById.get(parentId)?.parent_id ?? null; }
+        const seen=new Set<string>([row.id]);
+        while (parentId&&!seen.has(parentId)) { seen.add(parentId);next.delete(parentId); parentId = nodeById.get(parentId)?.parent_id ?? null; }
         return next;
       });
       setSelectedId(rowId);
