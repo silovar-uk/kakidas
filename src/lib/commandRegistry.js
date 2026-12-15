@@ -15,6 +15,7 @@ export const COMMANDS = [
   { id: "seisho", label: "清書・編集を切り替え", detail: "編み上げた文章と作業台を行き来する", keys: "", keywords: "清書 プレビュー 出力 preview" },
   { id: "grow", label: "選択行を段落にする", detail: "行を見出しにして書き進める（保存済みの行）", keys: "Ctrl/⌘ + Alt + P", keywords: "段落 展開 育てる paragraph grow" },
   ...TEMPLATES.map(t=>({id:"template-"+t.id,label:t.name+"を展開",detail:t.items.length+"行の骨格をアウトラインに挿入（まとめてUndo可能）",keys:"",keywords:"テンプレート template "+t.aliases.join(" ")+" /"+t.name})),
+  { id: "thought-lens", label: "思考のレンズを開く", detail: "選択した論点の親子・段落・参考URLを見る", keys: "Ctrl/⌘ + Alt + L", keywords: "レンズ 関連 根拠 子論点 lens context evidence" },
   { id: "zoom", label: "選択した枝に集中", detail: "選択行以下に視野を絞る", keys: "", keywords: "集中 ズーム 論点 focus zoom" },
 ];
 

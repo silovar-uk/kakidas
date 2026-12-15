@@ -11,6 +11,8 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
+import {ThoughtLens} from "../components/ThoughtLens";
+import {buildThoughtLens} from "../lib/thoughtLens.js";
 import {TEMPLATES,templateFromSlash} from "../lib/outlineTemplates.js";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
@@ -1151,6 +1153,20 @@ export function MemoEditorPage() {
 
   /** 結び目: 段落の見出しが、アウトラインの1行と同じ文なら結ぶ。データは変えず、毎回求める。 */
   const bindings = useMemo(() => getOutlineBindings(memo?.entries ?? []), [memo?.entries]);
+  const [thoughtLensTarget,setThoughtLensTarget]=useState<{memoId:string;rowId:string}|null>(null);
+  const thoughtLensModel=useMemo(()=>thoughtLensTarget?.memoId===memo?.id&&thoughtLensTarget?
+    buildThoughtLens(allOutlineEntries,memo?.entries??[],bindings,thoughtLensTarget.rowId,getReferenceUrlKey):null,
+    [thoughtLensTarget,memo,allOutlineEntries,bindings]);
+  useEffect(()=>{setThoughtLensTarget(null);},[memoId,isSeisho]);
+  useEffect(()=>{
+    const open=(event:Event)=>{
+      const detail=(event as CustomEvent<{memoId:string;rowId:string}>).detail;
+      if(detail?.memoId!==memoId||isSeisho||!allOutlineEntries.some(row=>row.id===detail.rowId))return;
+      setThoughtLensTarget(detail);
+    };
+    window.addEventListener("kakidas:open-thought-lens",open);
+    return()=>window.removeEventListener("kakidas:open-thought-lens",open);
+  },[memoId,isSeisho,allOutlineEntries]);
   const rowNumberById = useMemo(() => {
     const numbers = new Map<string, string>();
     // A paragraph's linked row number must match the number users see in the outline.
@@ -1454,6 +1470,31 @@ export function MemoEditorPage() {
     window.addEventListener("kakidas:insert-template",insert);
     return()=>window.removeEventListener("kakidas:insert-template",insert);
   },[memoId,isSeisho,isSaving]);
+  const locateFromThoughtLens=(kind:EntryKind,id:string)=>{
+    if(isSaving||document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||
+      (kind==="sentence"&&(draftsByKind.sentence||outlineRef.current?.hasPendingDraft()))){
+      setNotice("書きかけを保存してから移動してください。");return;
+    }
+    if(kind==="sentence"){
+      window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId,rowId:id}}));
+    }else{
+      const target=memo?.entries.find(row=>row.id===id&&row.kind===kind&&row.deleted_at===null);
+      if(!target)return;
+      flushSync(()=>{
+        setCollapsedEntryColumns(previous=>previous[kind]?{...previous,[kind]:false}:previous);
+        if(kind==="word")setMediumUrlExpanded(true);
+        if(target.is_completed)setHideCompletedEntries(false);
+        setActiveKind(kind);
+      });
+      lens(id);
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
+        const target=document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"]`);
+        target?.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+        if(!target)setNotice("項目が見つかりません。タグの折りたたみを確認してください。");
+      }));
+    }
+    setThoughtLensTarget(null);
+  };
   const jumpToCitation=(refId:string)=>{
     const rowId=citationRowIds.get(refId)?.[0];
     if(!rowId)return;
@@ -1885,6 +1926,8 @@ export function MemoEditorPage() {
       </section>
 
       </>}
+
+      {!isSeisho&&thoughtLensModel&&<ThoughtLens model={thoughtLensModel} onClose={()=>setThoughtLensTarget(null)} onInspect={rowId=>setThoughtLensTarget({memoId:memo.id,rowId})} onLocate={locateFromThoughtLens} onGrow={rowId=>{if(isSaving||draftsByKind.sentence||outlineRef.current?.hasPendingDraft()){setNotice("書きかけを先に保存してください。");return;}setThoughtLensTarget(null);void growRow(rowId);}}/>}
 
       {WORKSPACE_KINDS.filter(kind => kind !== 'sentence').map((kind) => createPortal(
         <EntryComposer key={`${memo.id}:${kind}`}

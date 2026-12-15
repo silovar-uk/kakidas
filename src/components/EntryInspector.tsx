@@ -26,6 +26,7 @@ export type EntryActions = {
   onMoveRow?: (entryId: string, action: RowMove) => void;
   moveState?: RowMoveState;
   onZoom?: (entryId: string) => void;
+  onLens?: (entryId:string)=>void;
   /** 「段落に複製」(P2) / 「段落にする」(P3)。 */
   onGrow?: (entryId: string) => void;
   growLabel?: string;
@@ -140,6 +141,9 @@ export function EntryActionsPanel({
           <button type="button" className="entry-inspector__chip" disabled={busy} aria-label={actions.growLabel ?? "段落に複製"} onClick={() => void run(() => actions.onGrow?.(entry.id))}>
             {actions.growLabel ?? "段落に複製"}
           </button>
+        ) : null}
+        {isOutline && actions.onLens ? (
+          <button type="button" className="entry-inspector__chip" disabled={busy} onClick={()=>void run(()=>actions.onLens?.(entry.id))}>思考のレンズ</button>
         ) : null}
         {isOutline && actions.onZoom ? (
           <button type="button" className="entry-inspector__chip" disabled={busy} aria-label="この枝に集中" onClick={() => void run(() => actions.onZoom?.(entry.id))}>

@@ -23,6 +23,7 @@ function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
   if (id==="seisho" || id==="margin") return true;
   if (context.seisho) return false;
   if (templateFromCommand(id)) return true;
+  if(id==="thought-lens")return !!context.row?.dataset.outlineId;
   if (id==="color") return context.color;
   if (id==="grow" || id==="zoom") return !!context.row && !context.editingRow && !!context.row.querySelector(id==="grow"?".outline__grow-action":".outline__zoom-action");
   if (id==="insert-time") return isTimeInsertField(context.field);
@@ -56,7 +57,7 @@ export function KeyboardShortcuts() {
   const timeTargetRef = useRef<{ field: HTMLTextAreaElement; start: number; end: number } | null>(null);
 
   const commands = useMemo(() => COMMANDS.filter(command => canRun(command.id,context,isEditor)),[context,isEditor]);
-  const preferred:CommandId[] = context?.row && !context.editingRow ? ["grow","zoom","fold-branch"] : context?.field?.closest("[data-cf-memo]") ? ["color","insert-time"] : [];
+  const preferred:CommandId[] = context?.row && !context.editingRow ? ["thought-lens","grow","zoom","fold-branch"] : context?.field?.closest("[data-cf-memo]") ? ["color","insert-time"] : [];
   const matching = useMemo(() => rankCommands(commands,query,recent,preferred),[commands,query,recent,context]);
   const jumpResults=useMemo(()=>rankJumpTargets(jumpTargets.filter(t=>t.kind===(jumpScope==="memos"?"memo":"row")),query).slice(0,80),[jumpTargets,jumpScope,query]);
   const resultCount=panel==="jump"?jumpResults.length:matching.length;
@@ -140,6 +141,13 @@ export function KeyboardShortcuts() {
 
   const runCommand = async (id: CommandId) => {
     if(id==="jump"){openJump();return;}
+    if(id==="thought-lens"){
+      const target=panel?context:captureContext();const rowId=target?.row?.dataset.outlineId;
+      if(!rowId||!canRun(id,target,isEditor))return;
+      skipRestoreRef.current=true;setPanel(null);record(id);
+      const show=()=>window.dispatchEvent(new CustomEvent("kakidas:open-thought-lens",{detail:{memoId:currentMemoId,rowId}}));
+      if(panel)window.requestAnimationFrame(show);else show();return;
+    }
     const template=templateFromCommand(id);
     if(template){
       if(!isEditor||!context||context.seisho)return;
@@ -222,7 +230,7 @@ export function KeyboardShortcuts() {
       window.dispatchEvent(new Event(id === "fold-branch" ? "kakidas:outline-fold-branch" : "kakidas:outline-fold-level"));
     } else if (id === "numbering") {
       window.dispatchEvent(new Event("kakidas:toggle-outline-numbering"));
-    } else {
+    } else if(id==="outline"||id==="paragraph"||id==="reference") {
       const kind = ({ outline: "sentence", paragraph: "paragraph", reference: "word" } as const)[id];
       window.dispatchEvent(new CustomEvent("kakidas:choose-entry-kind", { detail: kind }));
     }
@@ -273,6 +281,9 @@ export function KeyboardShortcuts() {
         event.preventDefault();
         void runCommand("new-memo");
         return;
+      }
+      if(isEditor&&commandKey&&event.altKey&&!event.shiftKey&&event.code==="KeyL"&&canRun("thought-lens",captureContext(),isEditor)){
+        event.preventDefault();void runCommand("thought-lens");return;
       }
       if (isEditor && commandKey && event.altKey && !event.shiftKey && event.code==="KeyP" && canRun("grow",captureContext(),isEditor)) {
         event.preventDefault(); void runCommand("grow"); return;
