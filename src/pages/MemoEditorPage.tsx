@@ -11,6 +11,7 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
+import {normalizeBookmark,cursorRange,type ThoughtBookmark} from "../lib/thoughtBookmark.js";
 import {ThoughtLens} from "../components/ThoughtLens";
 import {buildThoughtLens} from "../lib/thoughtLens.js";
 import {TEMPLATES,templateFromSlash} from "../lib/outlineTemplates.js";
@@ -93,6 +94,7 @@ type EditorNavigationState = {
   focusComposer?: boolean;
   /** 新しいメモへ展開した時、元の区分で続きを書けるようにする。 */
   activeKind?: EntryKind;
+  thoughtBookmark?: ThoughtBookmark;
 };
 
 function getNavigationKind(state: EditorNavigationState | null): EntryKind {
@@ -1495,6 +1497,63 @@ export function MemoEditorPage() {
     }
     setThoughtLensTarget(null);
   };
+  const handledBookmarkKey=useRef("");
+  const [resumeTarget,setResumeTarget]=useState<{key:string;bookmark:ThoughtBookmark}|null>(null);
+  useEffect(()=>{
+    const bookmark=normalizeBookmark((location.state as EditorNavigationState|null)?.thoughtBookmark);
+    if(!bookmark||isLoading||!memo||memo.id!==memoId||bookmark.memoId!==memo.id||handledBookmarkKey.current===location.key)return;
+    handledBookmarkKey.current=location.key;
+    setCollapsedEntryColumns(previous=>previous[bookmark.kind]?{...previous,[bookmark.kind]:false}:previous);
+    if(bookmark.kind==="word")setMediumUrlExpanded(true);
+    setActiveKind(bookmark.kind);setDeskSlot(bookmark.kind);
+    const entry=bookmark.entryId?memo.entries.find(item=>item.id===bookmark.entryId&&item.deleted_at===null&&item.kind===bookmark.kind):null;
+    if(entry?.is_completed){if(bookmark.kind==="sentence")setShowCompletedOutline(true);else setHideCompletedEntries(false);}
+    if(bookmark.entryId&&!entry){setNotice("しおりの項目が削除されているため、メモを開きました。");return;}
+    setResumeTarget({key:location.key,bookmark});
+  },[location.key,location.state,isLoading,memo,memoId]);
+  useEffect(()=>{
+    if(!resumeTarget||isSeisho||resumeTarget.key!==location.key||resumeTarget.bookmark.memoId!==memoId||collapsedEntryColumns[resumeTarget.bookmark.kind])return;
+    const b=resumeTarget.bookmark;
+    let frame=0,attempts=0,cancelled=false,located=false;
+    const cancel=()=>{cancelled=true;cancelAnimationFrame(frame);setResumeTarget(previous=>previous?.key===resumeTarget.key?null:previous);};
+    const finish=(message?:string)=>{cancelled=true;if(message)setNotice(message);setResumeTarget(previous=>previous?.key===resumeTarget.key?null:previous);};
+    const run=()=>{
+      if(cancelled)return;attempts++;
+      if(b.anchor==="memo"){finish("しおりから再開しました。");return;}
+      if(b.anchor==="row"&&!located){
+        if(!entriesByKind.sentence.some(row=>row.id===b.entryId)||!outlineRef.current){if(attempts<90){frame=requestAnimationFrame(run);return;}finish("論点を表示できませんでした。");return;}
+        outlineRef.current.revealRow(b.entryId!,false);lens(b.entryId!);located=true;frame=requestAnimationFrame(run);return;
+      }
+      const item=b.entryId?document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(b.entryId)}"]`):null;
+      let field:HTMLInputElement|HTMLTextAreaElement|null=null;
+      if(b.anchor==="title")field=titleInputRef.current;
+      else if(b.anchor==="row"&&b.cursor?.field==="row-edit")field=item?.querySelector<HTMLTextAreaElement>(".outline__edit")??null;
+      else if(b.anchor==="draft"){
+        if(b.kind==="sentence")field=document.querySelector<HTMLTextAreaElement>(".outline__edit--pending");
+        else{
+          const desk=document.querySelector<HTMLElement>(`.entry-composer--desk[data-slot="${b.kind}"]`);
+          field=desk?.querySelector<HTMLInputElement|HTMLTextAreaElement>(b.cursor?.field==="heading"?".entry-composer__paragraph-title":".entry-composer__textarea, input[type=url], input[type=text]")??null;
+        }
+      }
+      const range=field?cursorRange(b.cursor,field.value):null;
+      if(field&&(!b.cursor||range)){
+        field.focus({preventScroll:true});if(range)field.setSelectionRange(...range);
+        field.scrollIntoView({block:"nearest",behavior:"auto"});finish("しおりから再開しました。");return;
+      }
+      if(item&&b.anchor!=="draft"&&(!b.cursor||attempts>=90)){
+        item.scrollIntoView({block:"center",behavior:"auto"});lens(b.entryId!);
+        if(b.anchor==="row"&&!item.querySelector(".outline__edit"))item.focus({preventScroll:true});
+        finish(b.cursor?"論点へ戻りました。入力内容が変わったため、カーソル位置は復元していません。":"しおりから再開しました。");return;
+      }
+      if(attempts<90){frame=requestAnimationFrame(run);return;}
+      if(field)field.scrollIntoView({block:"nearest",behavior:"auto"});
+      finish("メモ・入力欄を開きました。元の入力位置は復元できませんでした。");
+    };
+    // Never steal focus if the user has already resumed work.
+    window.addEventListener("pointerdown",cancel,{once:true,capture:true});window.addEventListener("keydown",cancel,{once:true,capture:true});
+    frame=requestAnimationFrame(run);
+    return()=>{cancelled=true;cancelAnimationFrame(frame);window.removeEventListener("pointerdown",cancel,true);window.removeEventListener("keydown",cancel,true);};
+  },[resumeTarget,location.key,memoId,isSeisho,collapsedEntryColumns,entriesByKind.sentence,lens,setNotice]);
   const jumpToCitation=(refId:string)=>{
     const rowId=citationRowIds.get(refId)?.[0];
     if(!rowId)return;
@@ -1693,6 +1752,7 @@ export function MemoEditorPage() {
       className={`app-shell editor-page ${
         compactEntryView ? "editor-page--compact" : ""
       } ${isSeisho ? "editor-page--seisho" : ""}`}
+      data-bookmark-kind={effectiveSlot} data-bookmark-memo={memo.id}
     >
       <header className="editor-header editor-header--shitate">
         <Link to="/" className="back-link" aria-label="メモ一覧へ戻る" title="メモ一覧へ" onClick={e=>{e.preventDefault();void handleReturnToMemoList()}}><BackIcon /></Link>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { useLocation, useNavigate } from "react-router-dom";
 import { lockBodyScroll } from "../lib/bodyScrollLock";
 import { formatLocalClockTime, insertTimeIntoField, isTimeInsertField, matchesInsertTimeShortcut } from "../lib/timeShortcut.js";
+import {captureBookmark} from "../lib/bookmarkCapture";
+import {BOOKMARK_KEY,readBookmarks,putBookmark,normalizeBookmark,type ThoughtBookmark} from "../lib/thoughtBookmark.js";
 import { templateFromCommand } from "../lib/outlineTemplates.js";
 import { getEntryTree } from "../types/memo";
 import { buildJumpRows, rankJumpTargets, type JumpTarget } from "../lib/quickJump.js";
@@ -18,7 +20,7 @@ function captureContext(): PaletteContext {
   return {row:selectedRow,editingRow:!!selectedRow?.querySelector(".outline__edit"),color:!!document.querySelector("[data-cf-memo]"),seisho:!!document.querySelector(".editor-page--seisho"),field,range};
 }
 function canRun(id:CommandId, context:PaletteContext|null, isEditor:boolean) {
-  if (id==="new-memo" || id==="help" || id==="jump") return true;
+  if (id==="new-memo" || id==="help" || id==="jump" || id==="bookmark-resume") return true;
   if (!isEditor || !context) return false;
   if (id==="seisho" || id==="margin") return true;
   if (context.seisho) return false;
@@ -42,6 +44,11 @@ export function KeyboardShortcuts() {
   const [jumpLoadError,setJumpLoadError]=useState("");
   const currentMemoId=isEditor?decodeURIComponent(pathname.split("/")[2]??""):"";
   const jumpBusyRef=useRef(false);
+  const bookmarkSnapshotRef=useRef<ThoughtBookmark|null>(null);
+  const [bookmarkNotice,setBookmarkNotice]=useState("");
+  const bookmarkTimer=useRef<number|null>(null);
+  useEffect(()=>()=>{if(bookmarkTimer.current!==null)window.clearTimeout(bookmarkTimer.current);},[]);
+  const notifyBookmark=(message:string)=>{setBookmarkNotice(message);if(bookmarkTimer.current!==null)window.clearTimeout(bookmarkTimer.current);bookmarkTimer.current=window.setTimeout(()=>setBookmarkNotice(""),5000);};
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [error, setError] = useState("");
   const [isCreating, setIsCreating] = useState(false);
@@ -76,7 +83,7 @@ export function KeyboardShortcuts() {
 
   const openCommands = () => {
     const focused = document.activeElement;
-    if (!panel) { openingFocusRef.current=focused instanceof HTMLElement?focused:null; setContext(captureContext()); }
+    if (!panel) { openingFocusRef.current=focused instanceof HTMLElement?focused:null; const captured=captureContext();setContext(captured);bookmarkSnapshotRef.current=isEditor?captureBookmark(currentMemoId,captured.field,captured.row):null; }
     skipRestoreRef.current=false;
     if(!panel)timeTargetRef.current = isEditor && isTimeInsertField(focused)
       ? { field: focused, start: focused.selectionStart, end: focused.selectionEnd }
@@ -88,7 +95,7 @@ export function KeyboardShortcuts() {
   };
 
   const openJump=()=>{
-    if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());}
+    if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;const captured=captureContext();setContext(captured);bookmarkSnapshotRef.current=isEditor?captureBookmark(currentMemoId,captured.field,captured.row):null;}
     skipRestoreRef.current=false;
     setQuery("");setError("");setSelectedIndex(0);setJumpScope("memos");setPanel("jump");
   };
@@ -139,7 +146,48 @@ export function KeyboardShortcuts() {
     finally{jumpBusyRef.current=false;setIsCreating(false);}
   };
 
+  const saveBookmark=async()=>{
+    if(jumpBusyRef.current||!isEditor)return;
+    const contextNow=captureContext();
+    const bookmark=panel?bookmarkSnapshotRef.current:captureBookmark(currentMemoId,contextNow.field,contextNow.row);
+    if(!bookmark||bookmark.memoId!==currentMemoId){notifyBookmark("編集画面でしおりを挟んでください。");return;}
+    jumpBusyRef.current=true;setIsCreating(true);
+    try{
+      const saves:Promise<unknown>[]=[];
+      window.dispatchEvent(new CustomEvent("kakidas:before-jump",{detail:{memoId:currentMemoId,kind:"memo",waitUntil:(p:Promise<unknown>)=>saves.push(p)}}));
+      await Promise.all(saves);
+      localStorage.setItem(BOOKMARK_KEY,JSON.stringify(putBookmark(readBookmarks(localStorage),bookmark)));
+      window.dispatchEvent(new Event("kakidas:bookmarks-changed"));
+      record("bookmark-save");setPanel(null);notifyBookmark("しおりを挟みました。Ctrl/⌘ + Alt + J で再開できます。");
+    }catch(cause){const message=cause instanceof Error?cause.message:"しおりを保存できませんでした。";if(panel)setError(message);else notifyBookmark(message);}
+    finally{jumpBusyRef.current=false;setIsCreating(false);}
+  };
+  const resumeBookmark=async(requested?:unknown)=>{
+    if(jumpBusyRef.current)return;
+    if(document.querySelector('dialog[open], [aria-modal="true"]')&&!panel)return;
+    let bookmark:ThoughtBookmark|null=null;
+    try{bookmark=requested?normalizeBookmark(requested):readBookmarks(localStorage)[0]??null;}catch{/* storage inaccessible */}
+    if(!bookmark){notifyBookmark("しおりはまだありません。編集画面で挟んでください。");return;}
+    if(document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||document.querySelector<HTMLTextAreaElement>(".outline__edit--pending")?.value.trim()){
+      const message="編集中の項目を保存してから、しおりへ移動してください。";if(panel)setError(message);else notifyBookmark(message);return;
+    }
+    jumpBusyRef.current=true;setIsCreating(true);
+    try{
+      if(isEditor){
+        const saves:Promise<unknown>[]=[];
+        window.dispatchEvent(new CustomEvent("kakidas:before-jump",{detail:{memoId:currentMemoId,kind:"memo",waitUntil:(p:Promise<unknown>)=>saves.push(p)}}));
+        await Promise.all(saves);
+      }
+      const memo=await memoRepository.getMemo(bookmark.memoId);
+      if(!memo)throw new Error("しおりのメモが見つかりません。削除されている可能性があります。");
+      skipRestoreRef.current=true;setPanel(null);record("bookmark-resume");
+      navigate("/memos/"+encodeURIComponent(bookmark.memoId),{state:{thoughtBookmark:bookmark,activeKind:bookmark.kind}});
+    }catch(cause){const message=cause instanceof Error?cause.message:"しおりを開けませんでした。";if(panel)setError(message);else notifyBookmark(message);}
+    finally{jumpBusyRef.current=false;setIsCreating(false);}
+  };
   const runCommand = async (id: CommandId) => {
+    if(id==="bookmark-save"){await saveBookmark();return;}
+    if(id==="bookmark-resume"){await resumeBookmark();return;}
     if(id==="jump"){openJump();return;}
     if(id==="thought-lens"){
       const target=panel?context:captureContext();const rowId=target?.row?.dataset.outlineId;
@@ -256,6 +304,7 @@ export function KeyboardShortcuts() {
         if(jumpBusyRef.current)return;
         event.preventDefault();if(panel==="jump")setPanel(null);else openJump();return;
       }
+      if(jumpBusyRef.current)return;
       if (isPaletteKey) {
         if (document.querySelector('[aria-modal="true"]') && !panel) return;
         event.preventDefault();
@@ -266,7 +315,7 @@ export function KeyboardShortcuts() {
       if (isHelpKey) {
         if (document.querySelector('[aria-modal="true"]') && !panel) return;
         event.preventDefault();
-        if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());skipRestoreRef.current=false;}
+        if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;const captured=captureContext();setContext(captured);bookmarkSnapshotRef.current=isEditor?captureBookmark(currentMemoId,captured.field,captured.row):null;skipRestoreRef.current=false;}
         setPanel(previous => previous === "help" ? null : "help");
         return;
       }
@@ -282,6 +331,8 @@ export function KeyboardShortcuts() {
         void runCommand("new-memo");
         return;
       }
+      if(commandKey&&event.altKey&&!event.shiftKey&&event.code==="KeyB"&&isEditor&&!document.querySelector(".editor-page--seisho")){event.preventDefault();void saveBookmark();return;}
+      if(commandKey&&event.altKey&&!event.shiftKey&&event.code==="KeyJ"){event.preventDefault();void resumeBookmark();return;}
       if(isEditor&&commandKey&&event.altKey&&!event.shiftKey&&event.code==="KeyL"&&canRun("thought-lens",captureContext(),isEditor)){
         event.preventDefault();void runCommand("thought-lens");return;
       }
@@ -294,8 +345,10 @@ export function KeyboardShortcuts() {
         void runCommand(({ "1": "outline", "2": "paragraph", "3": "reference", "4": "numbering" } as const)[digit as "1" | "2" | "3" | "4"]);
       }
     };
-    const showHelp = () => {if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setContext(captureContext());skipRestoreRef.current=false;}setPanel("help");};
+    const showHelp = () => {if(!panel){openingFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;const captured=captureContext();setContext(captured);bookmarkSnapshotRef.current=isEditor?captureBookmark(currentMemoId,captured.field,captured.row):null;skipRestoreRef.current=false;}setPanel("help");};
     const showCommands = () => openCommands();
+    const resumeFromHome=(event:Event)=>{void resumeBookmark((event as CustomEvent<unknown>).detail);};
+    window.addEventListener("kakidas:resume-bookmark",resumeFromHome);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("kakidas:show-shortcuts", showHelp);
     window.addEventListener("kakidas:open-command-palette", showCommands);
@@ -303,6 +356,7 @@ export function KeyboardShortcuts() {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("kakidas:show-shortcuts", showHelp);
       window.removeEventListener("kakidas:open-command-palette", showCommands);
+      window.removeEventListener("kakidas:resume-bookmark",resumeFromHome);
     };
   });
 
@@ -336,7 +390,7 @@ export function KeyboardShortcuts() {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  return panel ? (
+  return <>{bookmarkNotice&&<div className="thought-bookmark-notice" role="status">{bookmarkNotice}<button type="button" onClick={()=>setBookmarkNotice("")} aria-label="通知を閉じる">×</button></div>}{panel ? (
     <div className="command-palette-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget && !jumpBusyRef.current) setPanel(null);
     }}>
@@ -406,7 +460,7 @@ export function KeyboardShortcuts() {
         ) : (
           <div className="command-palette__help">
             <p>まずは <strong>Ctrl/⌘ + K</strong> だけ覚えればOK。操作名を検索して実行できます。</p>
-            {COMMANDS.filter(command => command.id !== "help" && command.keys && (isEditor || command.id==="new-memo" || command.id==="jump")).map(command =>
+            {COMMANDS.filter(command => command.id !== "help" && command.keys && (isEditor || command.id==="new-memo" || command.id==="jump" || command.id==="bookmark-resume")).map(command =>
               <div className="command-palette__help-row" key={command.id}>
                 <span>{command.label}</span><kbd>{command.keys}</kbd>
               </div>
@@ -422,5 +476,5 @@ export function KeyboardShortcuts() {
         )}
       </section>
     </div>
-  ) : null;
+  ) : null}</>;
 }

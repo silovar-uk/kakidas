@@ -20,6 +20,7 @@ import { MemoDeleteDialog } from "../components/MemoDeleteDialog";
 import { MemoCardMenu } from "../components/MemoCardMenu";
 import { NoticeToast } from "../components/NoticeToast";
 import { useCloudMemos } from "../hooks/useCloudMemos";
+import {BookmarkHome} from "../components/BookmarkHome";
 import { useMemos } from "../hooks/useMemos";
 import {
   refreshCloudSyncStates,
@@ -1095,6 +1096,7 @@ export function MemoListPage() {
         </button>
       </section>
 
+      <BookmarkHome memos={memos}/>
       <a
         href="/argument/"
         className="secondary-button"

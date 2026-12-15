@@ -1,4 +1,4 @@
-export type CommandId = "new-memo" | "outline" | "paragraph" | "reference" | "insert-time" | "numbering" | "fold-branch" | "fold-level" | "help" | "color" | "margin" | "seisho" | "grow" | "zoom" | "jump" | "template-shuhari" | "template-argument" | "template-sora" | "template-five" | "thought-lens";
+export type CommandId = "new-memo" | "outline" | "paragraph" | "reference" | "insert-time" | "numbering" | "fold-branch" | "fold-level" | "help" | "color" | "margin" | "seisho" | "grow" | "zoom" | "jump" | "template-shuhari" | "template-argument" | "template-sora" | "template-five" | "thought-lens" | "bookmark-save" | "bookmark-resume";
 export type Command = { id: CommandId; label: string; detail: string; keys: string; keywords: string };
 export const COMMANDS: Command[];
 export const HISTORY_KEY: string;
