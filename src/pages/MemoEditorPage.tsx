@@ -1504,7 +1504,7 @@ export function MemoEditorPage() {
     outlineRef.current?.recordExternalPaste(batch);
     setBranchDialog(null);
     if(batch.created[0])window.requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent("kakidas:jump-to-row",{detail:{memoId,rowId:batch.created[0].id}})));
-    setNotice("元の枝を残して別案を挿入しました。Ctrl+Zでまとめて戻せます。");
+    setNotice("元の論点を残して別案を挿入しました。Ctrl+Zでまとめて取り消せます。");
   };
   const locateFromThoughtLens=(kind:EntryKind,id:string)=>{
     if(isSaving||document.querySelector(".outline__edit:not(.outline__edit--pending), .entry-item--editing, .entry-item--mobile-paragraph-editing")||
@@ -1542,7 +1542,7 @@ export function MemoEditorPage() {
     setActiveKind(bookmark.kind);setDeskSlot(bookmark.kind);
     const entry=bookmark.entryId?memo.entries.find(item=>item.id===bookmark.entryId&&item.deleted_at===null&&item.kind===bookmark.kind):null;
     if(entry?.is_completed){if(bookmark.kind==="sentence")setShowCompletedOutline(true);else setHideCompletedEntries(false);}
-    if(bookmark.entryId&&!entry){setNotice("しおりの項目が削除されているため、メモを開きました。");return;}
+    if(bookmark.entryId&&!entry){setNotice("保存した項目が削除されているため、メモを開きました。");return;}
     setResumeTarget({key:location.key,bookmark});
   },[location.key,location.state,isLoading,memo,memoId]);
   useEffect(()=>{
@@ -1553,7 +1553,7 @@ export function MemoEditorPage() {
     const finish=(message?:string)=>{cancelled=true;if(message)setNotice(message);setResumeTarget(previous=>previous?.key===resumeTarget.key?null:previous);};
     const run=()=>{
       if(cancelled)return;attempts++;
-      if(b.anchor==="memo"){finish("しおりから再開しました。");return;}
+      if(b.anchor==="memo"){finish("保存した作業位置を開きました。");return;}
       if(b.anchor==="row"&&!located){
         if(!entriesByKind.sentence.some(row=>row.id===b.entryId)||!outlineRef.current){if(attempts<90){frame=requestAnimationFrame(run);return;}finish("論点を表示できませんでした。");return;}
         outlineRef.current.revealRow(b.entryId!,false,true);lens(b.entryId!);located=true;frame=requestAnimationFrame(run);return;
@@ -1572,12 +1572,12 @@ export function MemoEditorPage() {
       const range=field?cursorRange(b.cursor,field.value):null;
       if(field&&(!b.cursor||range)){
         field.focus({preventScroll:true});if(range)field.setSelectionRange(...range);
-        field.scrollIntoView({block:"nearest",behavior:"auto"});finish("しおりから再開しました。");return;
+        field.scrollIntoView({block:"nearest",behavior:"auto"});finish("保存した作業位置を開きました。");return;
       }
       if(item&&b.anchor!=="draft"&&(!b.cursor||attempts>=90)){
         item.scrollIntoView({block:"center",behavior:"auto"});lens(b.entryId!);
         if(b.anchor==="row"&&!item.querySelector(".outline__edit"))item.focus({preventScroll:true});
-        finish(b.cursor?"論点へ戻りました。入力内容が変わったため、カーソル位置は復元していません。":"しおりから再開しました。");return;
+        finish(b.cursor?"論点へ戻りました。入力内容が変わったため、カーソル位置は復元していません。":"保存した作業位置を開きました。");return;
       }
       if(attempts<90){frame=requestAnimationFrame(run);return;}
       if(field)field.scrollIntoView({block:"nearest",behavior:"auto"});
@@ -1806,7 +1806,7 @@ export function MemoEditorPage() {
         <span className="save-status" aria-live="polite" data-state={isSaving?"wet":"dry"}>{isSaving?'保存中…':'保存済み'}</span>
         <button type="button" className="editor-header__seisho" aria-label="清書にする" onClick={()=>toggleSeisho(!isSeisho)}>清書</button>
         <button type="button" className="editor-header__margin" aria-label="余白を開く" onClick={()=>window.dispatchEvent(new Event('kakidas:open-margin'))}>余白</button>
-        <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作 <kbd>⌘K</kbd></button>
+        <button type="button" className="command-palette-trigger" aria-label="操作を検索する（CtrlまたはCommand + K）" title="操作を検索する（Ctrl / ⌘ + K）" onClick={()=>window.dispatchEvent(new Event("kakidas:open-command-palette"))}>操作検索 <kbd>⌘K</kbd></button>
         <MemoActionsMenu cloudEnabled={Boolean(user)}
           attention={memo.sync_meta?.cloud_state==='conflict'?'クラウドとの差分があります':null}
           sortMode={entrySortMode} onSort={setEntrySortMode}
