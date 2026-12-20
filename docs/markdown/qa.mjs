@@ -11,6 +11,11 @@ try {
   const guide = page.getByRole("dialog", { name: "Markdown記法", exact: true });
   const help = page.getByRole("dialog", { name: "キーボード操作", exact: true });
   const palette = page.getByRole("dialog", { name: "何をする？", exact: true });
+  // Wait for the React UI and its global shortcut listener before sending key events.
+  await page.getByRole("button", { name: /操作を検索する/ }).first().click();
+  await palette.waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+Alt+m");
   await guide.waitFor({ state: "visible" });
   assert.equal(await guide.locator(".markdown-reference__row").count(), 14);
