@@ -1,4 +1,4 @@
-/* 段落の絞りは文字サイズ・行送り・データ構造に触れず、閲覧時の縦余白のみ変更。 */
+/* 0以上は従来の縦余白。負数は閲覧時の行送り・操作領域も圧縮する。文字サイズとデータ構造は独立。 */
 .paragraph-spacing-menu { padding: 4px; min-width: 0; }
 .paragraph-spacing-menu__label {
   display: block; color: var(--color-ink-3); font-size: 11px; margin: 0 4px 4px;
@@ -105,5 +105,56 @@
   }
   .editor-page[data-paragraph-font-size] :is(.entry-column--paragraph .entry-item__paragraph-editor, .entry-composer--desk[data-slot="paragraph"] .entry-composer__textarea, .mobile-paragraph-editor__textarea) {
     font-size: max(16px, var(--paragraph-text-size));
+  }
+}
+
+/* 負数では負のpadding/marginを使わず、余白の下限を越えた分を
+   行送りと操作ボタンの高さに反映する。本文や隣接項目を重ねない。 */
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__content.paragraph-markdown-card {
+  line-height: calc(1.85 - .5 * var(--paragraph-compression-ratio));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
+  margin-top: max(0px, calc(4px - var(--paragraph-compression)));
+  --compact-action-height: max(20px, calc(26px - .5 * var(--paragraph-compression)));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions > button {
+  height: var(--compact-action-height); min-height: var(--compact-action-height);
+  padding-block: 0; line-height: 1.2;
+}
+/* 表示を切り替えて隠されていたPC/スマホ別の操作は復活させない。 */
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
+  --outline-row-min-height: max(20px, calc(max(26px, var(--outline-text-size) * 1.35) - var(--outline-compression)));
+}
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
+  line-height: calc(1.35 - .15 * var(--outline-compression-ratio));
+}
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content:empty {
+  min-height: 1.2em;
+}
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item-wrap--group-start {
+  margin-block-start: max(0px, calc(5px - var(--outline-compression)));
+}
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__actions button {
+  height: var(--outline-row-min-height); min-height: var(--outline-row-min-height);
+}
+@media (max-width: 920px) {
+  .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
+    --compact-action-height: max(28px, calc(44px - 1.5 * var(--paragraph-compression)));
+  }
+  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
+    --outline-row-min-height: max(28px, calc(max(44px, var(--outline-text-size) * 1.35 + 18px) - 2 * var(--outline-compression)));
+  }
+  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
+    padding-block: max(0px, calc(9px - var(--outline-compression)));
+  }
+  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item > .outline__marker {
+    padding-block-start: max(0px, calc(9px - var(--outline-compression)));
+  }
+  /* 編集時は通常のタップ領域を維持する。 */
+  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__edit {
+    min-height: 44px; padding-block: 8px;
+  }
+  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item:has(> .outline__edit) > .outline__marker {
+    min-height: 44px; height: 44px; padding-block-start: 8px;
   }
 }

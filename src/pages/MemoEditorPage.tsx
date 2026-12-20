@@ -1600,10 +1600,14 @@ export function MemoEditorPage() {
       } ${isSeisho ? "editor-page--seisho" : ""}`}
       data-paragraph-spacing={paragraphSpacing}
       data-outline-spacing={outlineSpacing}
+      data-paragraph-compressed={paragraphSpacing < 0 ? "true" : undefined}
+      data-outline-compressed={outlineSpacing < 0 ? "true" : undefined}
       data-paragraph-font-size={paragraphFontSize}
       data-outline-font-size={outlineFontSize}
-      style={{ "--paragraph-item-padding":`${paragraphSpacing}px`, "--paragraph-block-gap":`${paragraphSpacing * .7}px`,
-        "--paragraph-text-size":`${paragraphFontSize}px`, "--outline-row-spacing":`${outlineSpacing}px`,
+      style={{ "--paragraph-item-padding":`${Math.max(0, paragraphSpacing)}px`, "--paragraph-block-gap":`${Math.max(0, paragraphSpacing) * .7}px`,
+        "--paragraph-compression":`${Math.max(0, -paragraphSpacing)}px`, "--paragraph-compression-ratio":Math.max(0, -paragraphSpacing) / 12,
+        "--paragraph-text-size":`${paragraphFontSize}px`, "--outline-row-spacing":`${Math.max(0, outlineSpacing)}px`,
+        "--outline-compression":`${Math.max(0, -outlineSpacing)}px`, "--outline-compression-ratio":Math.max(0, -outlineSpacing) / 12,
         "--outline-text-size":`${outlineFontSize}px` } as CSSProperties}
     >
       <header className="editor-header editor-header--shitate">

@@ -19,8 +19,9 @@ function NumberControl({ label, accessibleLabel, value, min, max, onChange }: Nu
   return (
     <label className="column-display-controls__field">
       <span>{label}</span>
-      <input type="number" inputMode="numeric" aria-label={accessibleLabel}
+      <input type="number" inputMode={min < 0 ? "text" : "numeric"} aria-label={accessibleLabel}
         min={min} max={max} step={1} value={draft}
+        title={min < 0 ? "−12〜24px（マイナスは操作領域と行間も圧縮）" : undefined}
         onChange={event => {
           const next = event.currentTarget.value;
           setDraft(next);

@@ -61,12 +61,17 @@ try {
   const tight=await metrics();
   await choose(globalMore,"標準","12");
   const normal=await metrics();
-  await choose(columnMore,"最小","0");
+  await choose(columnMore,"余白なし","0");
   const dense=await metrics();
   for(const key of ["padding","height","margin"]) {
     assert.ok(normal[key]>tight[key]&&tight[key]>dense[key],JSON.stringify({key,normal,tight,dense}));
   }
   for(const key of ["font","lineHeight"]) assert.equal(normal[key],dense[key]);
+  await setNumber(column,"段落の絞り（px）",-12,"data-paragraph-spacing");
+  const compressed=await metrics();
+  assert.ok(compressed.height<dense.height,JSON.stringify({compressed,dense}));
+  assert.equal(compressed.font,dense.font);
+  assert.equal(compressed.padding,0);
   assert.deepEqual(await snapshot(),before);
   await setNumber(column,"段落の絞り（px）",7,"data-paragraph-spacing");
   const custom=await metrics();
@@ -91,7 +96,11 @@ try {
   await setNumber(outline,"アウトラインの絞り（px）",9,"data-outline-spacing");
   const roomy=await outlineMetrics();
   await setNumber(outline,"アウトラインの絞り（px）",0,"data-outline-spacing");
-  assert.ok((await outlineMetrics()).height<roomy.height);
+  const outlineZero=await outlineMetrics();
+  assert.ok(outlineZero.height<roomy.height);
+  await setNumber(outline,"アウトラインの絞り（px）",-12,"data-outline-spacing");
+  assert.ok((await outlineMetrics()).height<outlineZero.height);
+  assert.equal((await outlineMetrics()).font,outlineZero.font);
   await setNumber(outline,"アウトラインの文字サイズ（px）",21,"data-outline-font-size");
   assert.equal((await outlineMetrics()).font,"21px");
   assert.equal((await metrics()).font,"20px");
@@ -100,7 +109,7 @@ try {
   await column.locator(".entry-item").filter({hasText:"絞りテストA"}).waitFor();
   assert.equal(await editor.getAttribute("data-paragraph-spacing"),"7");
   assert.equal(await field(column,"段落の文字サイズ（px）").inputValue(),"20");
-  assert.equal(await field(outline,"アウトラインの絞り（px）").inputValue(),"0");
+  assert.equal(await field(outline,"アウトラインの絞り（px）").inputValue(),"-12");
   assert.equal(await field(outline,"アウトラインの文字サイズ（px）").inputValue(),"21");
   assert.deepEqual(await snapshot(),before);
   assert.deepEqual(await outlineSnapshot(),outlineBefore);
@@ -110,11 +119,14 @@ try {
   await column.locator(".entry-item").filter({hasText:"絞りテストA"}).waitFor();
   await choose(globalMore,"標準","12");
   const mobileNormal=await metrics();
-  await choose(globalMore,"最小","0");
+  await choose(globalMore,"余白なし","0");
   const mobileDense=await metrics();
   assert.ok(mobileNormal.height>mobileDense.height);
   assert.equal(mobileNormal.font,mobileDense.font);
   assert.equal(mobileNormal.lineHeight,mobileDense.lineHeight);
+  await setNumber(column,"段落の絞り（px）",-12,"data-paragraph-spacing");
+  assert.ok((await metrics()).height<mobileDense.height);
+  assert.equal((await metrics()).font,mobileDense.font);
   assert.deepEqual(await snapshot(),before);
   await setNumber(column,"段落の絞り（px）",3,"data-paragraph-spacing");
   assert.equal((await metrics()).padding,6);
@@ -128,6 +140,12 @@ try {
   assert.ok((await outlineMetrics()).height<mobileRoomy.height);
   await setNumber(outline,"アウトラインの文字サイズ（px）",17,"data-outline-font-size");
   assert.equal((await outlineMetrics()).font,"17px");
+  await setNumber(outline,"アウトラインの絞り（px）",0,"data-outline-spacing");
+  const mobileZero=await outlineMetrics();
+  await setNumber(outline,"アウトラインの絞り（px）",-12,"data-outline-spacing");
+  assert.ok((await outlineMetrics()).height<mobileZero.height);
+  assert.equal((await outlineMetrics()).font,mobileZero.font);
+
   assert.deepEqual(await outlineSnapshot(),outlineBefore);
   await page.setViewportSize({width:320,height:844});
   const controls = outline.getByRole("group",{name:"アウトラインの表示調整",exact:true});

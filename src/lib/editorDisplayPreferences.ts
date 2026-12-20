@@ -6,7 +6,7 @@ export type EditorDisplay = {
 };
 
 const KEY = "kakidas.editor-display.v1";
-export const SPACING_MIN = 0;
+export const SPACING_MIN = -12;
 export const SPACING_MAX = 24;
 export const FONT_MIN = 10;
 export const FONT_MAX = 32;

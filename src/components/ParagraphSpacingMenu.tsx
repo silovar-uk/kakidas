@@ -1,7 +1,8 @@
 export const PARAGRAPH_SPACING_OPTIONS = [
   { value: 12, label: "標準" },
   { value: 6, label: "狭め" },
-  { value: 0, label: "最小" },
+  { value: 0, label: "余白なし" },
+  { value: -12, label: "最小" },
 ] as const;
 
 export type ParagraphSpacing = number;
