@@ -56,9 +56,7 @@ type EntryItemProps = {
   canMoveDown?: boolean;
   /** PCの「項目の詳細」(行のそばの小窓)。 */
   onOpenDetails: (entryId: string, anchor: HTMLElement) => void;
-  /** 段落: 見出しが同じ文のアウトラインの行(結び目)。「↖ 2.2」で行へ飛ぶ。 */
   boundRow?: { id: string; content: string; number: string } | null;
-  onJumpToRow?: (rowId: string) => void;
   onLinkParagraph?: (paragraphId: string) => void;
   inOutlineGroup?: boolean;
   /** 参考URL: 「アウトラインに引く」と、アウトラインで引用されている行の数。 */
@@ -93,7 +91,6 @@ export function EntryItem({
   isSelected = false,
   isLens = false,
   boundRow = null,
-  onJumpToRow,
   onLinkParagraph,
   inOutlineGroup = false,
   onPull,
@@ -304,7 +301,7 @@ export function EntryItem({
   const headingSynced = Boolean(entry.outline_row_id && boundRow);
   const beginHeadingEdit = () => {
     if (disabled || !isParagraph) return;
-    if (headingSynced && boundRow) { onJumpToRow?.(boundRow.id); return; }
+    if (headingSynced) return;
     if (openMobileParagraphEditor("heading")) return;
     setValue(entry.content);
     setHeadingValue(entry.heading);
@@ -822,22 +819,13 @@ export function EntryItem({
           {isParagraph && entry.heading ? (
             <div className={`entry-item__heading-row${inOutlineGroup ? " entry-item__heading-row--in-outline-group" : ""}`}>
               {boundRow ? (
-                <button
-                  type="button"
-                  className="entry-item__bind"
-                  onClick={(event) => { event.stopPropagation(); onJumpToRow?.(boundRow.id); }}
-                  aria-label={`アウトラインの「${boundRow.content}」へ`}
-                  title={`アウトライン ${boundRow.number} と結ばれています`}
-                >
-                  ↖ {boundRow.number}
-                </button>
+                <span className="entry-item__bind" title={boundRow.content}>アウトライン {boundRow.number}</span>
               ) : null}
-              {/* 見出しを押しても、本文と同じ編集欄が開く。キーボードでは本文のボタンから入れるので、見出しは操作の数に入れない。 */}
               <h3
-                className="entry-item__heading entry-item__heading--click cf-paragraph-target"
+                className={`entry-item__heading${headingSynced ? "" : " entry-item__heading--click"} cf-paragraph-target`}
                 data-cf={formatFlags(headingFormat)} style={headingStyle}
-                onClick={disabled ? undefined : event => { if(!hasFormatTextSelection(event.currentTarget)) beginHeadingEdit(); }}
-                title={headingSynced ? "アウトライン側で見出しを編集" : "見出しを編集"}
+                onClick={disabled || headingSynced ? undefined : event => { if(!hasFormatTextSelection(event.currentTarget)) beginHeadingEdit(); }}
+                title={headingSynced ? "この見出しはアウトラインと同期しています" : "見出しを編集"}
               >
                 {entry.heading}
               </h3>
@@ -916,7 +904,7 @@ export function EntryItem({
               <div data-entry-actions="" className="paragraph-markdown-card__actions" style={{ flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
                   aria-label={boundRow ? "段落の紐づけを変更" : "アウトラインに紐づける"} title={boundRow ? "紐づけ先を変更・解除" : "アウトラインに紐づける"}
-                  disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon />{boundRow ? "紐づけ済" : "紐づけ"}</button> : null}
+                  disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon />{boundRow ? "紐づけを変更" : "アウトラインに紐づける"}</button> : null}
                 <button type="button" className="paragraph-markdown__action" onClick={beginContentEdit} disabled={disabled}>編集</button>
                 <button type="button" className="paragraph-markdown__action" aria-pressed={paragraphRaw} onClick={() => setParagraphRaw(v => !v)}>
                   {paragraphRaw ? "整形表示" : "原文"}

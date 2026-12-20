@@ -116,16 +116,12 @@ type EntryColumnProps = {
   paragraphAfterId?: string | null;
   /** 並びが手動のときだけ、段落を上・下へ移せる。 */
   manualOrder?: boolean;
-  /** 結び目(段落の見出し=アウトラインの行の文)。行の「¶」・段落の「↖ 2.2」に使う。 */
+  /** アウトラインと段落の紐づけ。 */
   bindings?: OutlineBindings;
-  /** アウトラインの行の番号(段落の「↖ 2.2」に見せる)。 */
+  /** アウトラインの行の番号(段落に表示する)。 */
   rowNumberById?: Map<string, string>;
   /** 結び目を灯している項目(1.6秒)。 */
   lensIds?: Set<string>;
-  /** 行の「段落にする」(結ばれていれば「段落を開く」)。 */
-  onGrowRow?: (rowId: string) => void;
-  /** 段落の「↖ 2.2」。結ばれた行へ飛ぶ。 */
-  onJumpToRow?: (rowId: string) => void;
   onLinkParagraph?: (paragraphId: string) => void;
   onCreateLinkedParagraph?: (rowId: string) => void;
   outlineLinkedView?: boolean;
@@ -170,7 +166,6 @@ type EntryColumnProps = {
   /** 元の項目を残したまま、新しい大きなメモへ展開する。 */
   onCreateMemoFromEntry: (entryId: string) => Promise<unknown>;
   isCopying?: boolean;
-  onMoveToKind: (entryId: string, targetKind: EntryKind) => Promise<unknown>;
   /** アウトラインの行と、親のない段落(手動の順)を動かす。 */
   onRelocateOutline?: (id: string, parentId: string | null, index: number) => Promise<void>;
   /** 新規追加Undo時に書きかけを復元してから安全に削除する。 */
@@ -250,8 +245,6 @@ export function EntryColumn({
   bindings,
   rowNumberById,
   lensIds,
-  onGrowRow,
-  onJumpToRow,
   onLinkParagraph,
   onCreateLinkedParagraph,
   outlineLinkedView = false,
@@ -277,7 +270,6 @@ export function EntryColumn({
   onCopyEntry,
   onCreateMemoFromEntry,
   isCopying = false,
-  onMoveToKind,
   onRelocateOutline,
   onUndoCreateOutline,
   onRenameTag,
@@ -818,33 +810,6 @@ export function EntryColumn({
     }
   };
 
-  /**
-   * 種別移動の前に、下にぶら下がる項目がある場合だけ確認する。
-   * 本人の文章を勝手に別の区分へ変えず、下の項目は元の区分に残す。
-   */
-  const requestMoveToKind = async (
-    entryId: string,
-    targetKind: EntryKind,
-  ): Promise<boolean> => {
-    const target = entries.find((entry) => entry.id === entryId);
-
-    if (!target || disabled || isDeletingAll) return false;
-
-    if (target.child_count > 0) {
-      const confirmed = window.confirm(
-        `「${target.content}」には下の項目が${target.child_count}件あります。
-この項目だけを「${ENTRY_KIND_LABEL[targetKind]}」へ移動します。
-下の項目は元の区分に残ります。`,
-      );
-
-      if (!confirmed) return false;
-    }
-
-    await onMoveToKind(entryId, targetKind);
-    setInspector(null);
-    setMobileActionEntryId(null);
-    return true;
-  };
 
   const toggleCompleted = async (entryId: string): Promise<OutlineCompletionChange[]> => {
     const target=(kind==="sentence" ? (allOutlineEntries??entries) : entries).find(entry=>entry.id===entryId);
@@ -894,7 +859,6 @@ export function EntryColumn({
         isSelected={kind === "paragraph" && paragraphAfterId === entry.id}
         isLens={lensIds?.has(entry.id)}
         boundRow={boundRowOf(entry)}
-        onJumpToRow={onJumpToRow}
         onLinkParagraph={kind === "paragraph" ? onLinkParagraph : undefined}
         inOutlineGroup={inOutlineGroup}
         onPull={kind === "word" ? onPullToOutline : undefined}
@@ -936,14 +900,10 @@ export function EntryColumn({
     onMoveRow: kind === "sentence" ? (id: string, action: RowMove) => outlineRef?.current?.moveRow(id, action) : undefined,
     moveState: kind === "sentence" ? rowMoveStateOf(entry) : undefined,
     onZoom: kind === "sentence" ? (id: string) => outlineRef?.current?.zoomTo(id) : undefined,
-    // 「段落にする」(結ばれていれば「段落を開く」)。見出しに行の文を入れて、段落の書き口を開く。
-    onGrow: kind === "sentence" && onGrowRow ? (id: string) => onGrowRow(id) : undefined,
-    growLabel: (bindings?.paragraphsByRowId.get(entry.id)?.length ?? 0) > 0 ? "段落を開く" : "段落にする",
     onPull: kind === "word" && onPullToOutline ? (id: string) => onPullToOutline(id) : undefined,
     onCopy: requestCopyEntry,
     onCopyBranch: kind === "sentence" ? onCopyOutlineBranch : undefined,
     onCreateMemoFromEntry: requestCreateMemoFromEntry,
-    onMoveToKind: requestMoveToKind,
     onDelete: requestDelete,
   });
 
@@ -980,12 +940,12 @@ export function EntryColumn({
           return <section className="paragraph-linked-section" key={row.id} data-linked-outline-id={row.id}
             data-linked-depth={Math.min(row.depth, 4)} data-has-paragraphs={paragraphs.length > 0}>
             <div className="paragraph-linked-section__heading">
-              <button type="button" className="paragraph-linked-section__title" title="対応するアウトラインへ" onClick={() => onJumpToRow?.(row.id)}>
+              <span className="paragraph-linked-section__title">
                 <span className="paragraph-linked-section__number">{row.outline_number || "•"}</span>
                 <span>{outlineHeadingText(row.content) || "（空行）"}</span>
-              </button>
-              <button type="button" className="paragraph-linked-section__add" title="この行に紐づく段落を書く"
-                aria-label={`${outlineHeadingText(row.content) || "空行"}に段落を追加`} disabled={disabled || !row.content.trim()} onClick={() => onCreateLinkedParagraph?.(row.id)}>{paragraphs.length ? `＋ ${paragraphs.length}件` : "＋ 本文"}</button>
+              </span>
+              <button type="button" className="paragraph-linked-section__add" title="この項目を見出しにして段落を追加"
+                aria-label={`${outlineHeadingText(row.content) || "空行"}に段落を追加`} disabled={disabled || !row.content.trim()} onClick={() => onCreateLinkedParagraph?.(row.id)}>{paragraphs.length ? `${paragraphs.length}件 ＋ 追加` : "＋ 段落を追加"}</button>
             </div>
             {paragraphs.map(entry => renderEntry(entry,"meta",getEntryDisplayNumber(entry),true))}
           </section>;
@@ -993,7 +953,7 @@ export function EntryColumn({
         {(independent.length > 0 || rows.length === 0) ? <section className="paragraph-linked-section paragraph-linked-section--independent" aria-label="独立した段落">
           <div className="paragraph-linked-section__heading"><span className="paragraph-linked-section__title">独立した段落 <small>{independent.length}件</small></span></div>
           {independent.map(entry => renderEntry(entry))}
-          {independent.length === 0 ? <p className="entry-list__empty">段落だけでも書き始められます。</p> : null}
+          {independent.length === 0 ? <p className="entry-list__empty">段落はあとからアウトラインに紐づけられます。</p> : null}
         </section> : null}
       </div>
     </>;
@@ -1502,7 +1462,6 @@ export function EntryColumn({
             deskNode={deskNode}
             paragraphsByRowId={bindings?.paragraphsByRowId}
             lensIds={lensIds}
-            onGrowRow={onGrowRow}
             ghostOn={ghostOn}
             onCaretDescribed={onCaretDescribed}
             onRowSelected={() => onRowSelected?.()}
@@ -1586,7 +1545,6 @@ export function EntryColumn({
             onToggleCompleted: toggleCompletedFromActions,
             onCopy: requestCopyEntry,
             onCreateMemoFromEntry: requestCreateMemoFromEntry,
-            onMoveToKind: requestMoveToKind,
             onDelete: requestDelete,
           }}
           onClose={() => {

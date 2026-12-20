@@ -275,7 +275,6 @@ export function MemoEditorPage() {
     deleteEntriesByKind,
     deleteCompletedEntries,
     renameEntryTag,
-    moveEntryToKind,
     relocateOutlineEntry,
     createMemoFromEntry,
     deleteMemo,
@@ -326,16 +325,6 @@ export function MemoEditorPage() {
   useEffect(() => () => {
     if (receiptTimerRef.current !== null) window.clearTimeout(receiptTimerRef.current);
   }, []);
-  // 移動先の保存に成功した場合だけ、スマホの表示タブも切り替える。
-  const handleMoveEntryToKind = useCallback(
-    async (entryId: string, targetKind: EntryKind): Promise<void> => {
-      await moveEntryToKind(entryId, targetKind);
-      if (window.matchMedia("(max-width: 920px)").matches) {
-        setActiveKind(targetKind);
-      }
-    },
-    [moveEntryToKind],
-  );
   const noticeIdRef = useRef(0);
   const [notice, setNoticeState] = useState<{ id: number; message: string } | null>(null);
   const setNotice = useCallback((message: string | null) => {
@@ -1395,15 +1384,6 @@ export function MemoEditorPage() {
     },{scoped:true}).finally(clearOutlineRowNames);
   };
 
-  /** 結ばれた段落へ送る。両方を朱の淡色で灯す。 */
-  const jumpToParagraph=(paragraphId:string,rowId:string)=>{
-    if(window.matchMedia("(max-width: 920px)").matches)setActiveKind('paragraph');
-    lens(paragraphId,rowId);
-    window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{
-      document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(paragraphId)}"]`)
-        ?.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-    }));
-  };
   /** 結ばれた行を選んで見せる。 */
   const jumpToRow=(rowId:string)=>{
     if(window.matchMedia("(max-width: 920px)").matches)setActiveKind('sentence');
@@ -1417,16 +1397,11 @@ export function MemoEditorPage() {
     lens(rowId,refId);
   };
 
-  /**
-   * 行を見出しにして、段落の書き口で書き始める(「段落にする」)。結ばれていれば、その段落へ送る。
-   * 段落は、アウトラインの順に並ぶ位置へ入る(前の行に結ばれた最後の段落の後ろ、なければ後の行の最初の段落の前、なければ末尾)。
-   */
-  const growRow=async(rowId:string, createNew=false)=>{
+  /** 段落欄で選択した項目を見出しにして、新しい段落を書く。 */
+  const growRow=async(rowId:string)=>{
     if(!memo)return;
     const row=memo.entries.find(entry=>entry.id===rowId&&entry.deleted_at===null&&entry.kind==='sentence');
     if(!row)return;
-    const bound=bindings.paragraphsByRowId.get(rowId)?.[0];
-    if(bound && !createNew){jumpToParagraph(bound.id,rowId);return;}
     if(!row.content.trim()){setNotice("先にアウトラインの見出しを書いてください。");return;}
     if(deskRefs.current.paragraph && !deskRefs.current.paragraph.isEmpty()){
       setNotice("段落に書きかけがあります。段落の入力内容を先に保存してください。"); return;
@@ -1438,7 +1413,7 @@ export function MemoEditorPage() {
         setNotice("段落に保存済みの下書きがあります。上書きせず保護しました。"); return;
       }
     } catch {
-      setNotice("下書きを確認できないため、安全のため段落への移動を中止しました。"); return;
+      setNotice("下書きを確認できないため、安全のため段落の追加を中止しました。"); return;
     }
     const rowOrder=getEntryTree(memo.entries,'sentence','manual').map(entry=>entry.id);
     const myIndex=rowOrder.indexOf(rowId);
@@ -1473,54 +1448,6 @@ export function MemoEditorPage() {
     deskHosts.paragraph.scrollIntoView({block:'nearest'});
   };
 
-  /** ユーザーが「段落にする」を押したときだけ、下書きを安全に移す。 */
-  const convertingDraftRef = useRef(false);
-  const convertSentenceDraftToParagraph = async () => {
-    if (!memo || convertingDraftRef.current) return;
-    convertingDraftRef.current = true;
-    try { await performSentenceDraftConversion(); }
-    finally { convertingDraftRef.current = false; }
-  };
-  const performSentenceDraftConversion = async () => {
-    if (!memo) return;
-    const from = deskRefs.current.sentence;
-    const to = deskRefs.current.paragraph;
-    if (!from || !to || from.isEmpty()) return;
-    if (!to.isEmpty()) {
-      setNotice("段落にも書きかけがあります。まず段落の下書きを保存してください。");
-      return;
-    }
-    const snapshot = from.getDraftSnapshot();
-    if (!snapshot.content.trim() && !snapshot.heading.trim()) return;
-    const paragraphDraftId = buildEntryDraftId(memo.id, "paragraph", "main");
-    // 別のタブがまだ復元途中でも、既存下書きの上書きを絶対に避ける。
-    try {
-      const existing = await draftRepository.get(paragraphDraftId);
-      if (existing && hasMeaningfulEntryDraft(existing)) {
-        setNotice("段落に下書きが残っています。先に段落の内容を保存してください。");
-        return;
-      }
-    } catch {
-      setNotice("下書きの保存状態を確認できませんでした。安全のため移動を中止しました。");
-      return;
-    }
-    // 先に段落の編集面へコピーして移る。旧下書きは新下書きの保存成功まで保持。
-    to.loadTransferredDraft(snapshot);
-    setParagraphAfterId(null);
-    moveDeskTo("paragraph");
-    try {
-      await draftRepository.save({
-        id: paragraphDraftId,
-        memo_id: memo.id, kind: "paragraph", scope: "main", fixed_tag: null,
-        base_memo_updated_at: memo.updated_at, snapshot,
-      });
-      from.clearTransferredDraft();
-      setNotice("段落の書き口へ移しました。");
-    } catch {
-      // 保存できなかった場合は旧書き口を消さない。
-      setNotice("移動先の下書きを保存できませんでした。元のアウトラインにも残しています。");
-    }
-  };
 
   /** 参考URLを、アウトラインの次の一行へ(リンク付きで)引く。 */
   const pullToOutline=async(refId:string)=>{
@@ -1827,10 +1754,8 @@ export function MemoEditorPage() {
             bindings={bindings}
             rowNumberById={rowNumberById}
             lensIds={lensIds}
-            onGrowRow={growRow}
-            onJumpToRow={jumpToRow}
             onLinkParagraph={kind === "paragraph" ? setBindingParagraphId : undefined}
-            onCreateLinkedParagraph={kind === "paragraph" ? rowId => { void growRow(rowId,true); } : undefined}
+            onCreateLinkedParagraph={kind === "paragraph" ? rowId => { void growRow(rowId); } : undefined}
             outlineLinkedView={kind === "paragraph" && outlineLinkedView}
             onToggleOutlineLinkedView={kind === "paragraph" ? toggleOutlineLinkedView : undefined}
             onPullToOutline={pullToOutline}
@@ -1857,7 +1782,6 @@ export function MemoEditorPage() {
             onRenameTag={(currentTag, nextTag) =>
               renameEntryTag(kind, currentTag, nextTag)
             }
-            onMoveToKind={handleMoveEntryToKind}
             onRelocateOutline={relocateOutlineEntry}
             onUndoCreateOutline={kind === "sentence" ? undoCreatedOutlineEntry : undefined}
           />

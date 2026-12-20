@@ -169,7 +169,9 @@ try {
     await card.getByRole("button",{name:"段落の紐づけを変更",exact:true}).waitFor();
   };
   await attach(first); await attach(second);
-  await column.getByRole("button",{name:"構成連動",exact:true}).click();
+  assert.equal(await target.locator("button.outline__mark--para, .outline__grow-action").count(),0);
+  assert.equal(await first.locator("button.entry-item__bind").count(),0);
+  await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
   const group=column.locator(`[data-linked-outline-id="${rowId}"]`);
   await group.locator(`[data-entry-id="${firstId}"]`).waitFor();
   await group.locator(`[data-entry-id="${secondId}"]`).waitFor();
@@ -177,7 +179,7 @@ try {
   const editorInput=target.locator(".outline__edit");
   await editorInput.fill("改名したアウトライン");
   await column.locator(".entry-column__header h2").click();
-  await group.getByRole("button",{name:/改名したアウトライン/}).first().waitFor();
+  await group.locator(".paragraph-linked-section__title").filter({hasText:"改名したアウトライン"}).waitFor();
   await second.getByRole("button",{name:"段落の紐づけを変更",exact:true}).click();
   await page.getByRole("dialog",{name:"アウトラインに紐づける"}).getByRole("button",{name:"紐づけ解除",exact:true}).click();
   const independent=column.getByRole("region",{name:"独立した段落"});
@@ -186,7 +188,7 @@ try {
   await page.reload();
   await group.locator(`[data-entry-id="${firstId}"]`).waitFor();
   await independent.locator(`[data-entry-id="${secondId}"]`).waitFor();
-  await column.getByRole("button",{name:"構成連動",exact:true}).click();
+  await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
   await column.locator(`[data-linked-outline-id="${rowId}"]`).waitFor({state:"hidden"});
   assert.ok((await first.textContent()).includes("改名したアウトライン"));
   console.log("OK explicit paragraph binding, rename, unlink, persistence, linked view");

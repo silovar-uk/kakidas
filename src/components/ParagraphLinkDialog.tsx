@@ -33,7 +33,8 @@ export function ParagraphLinkDialog({ paragraph, rows, currentRowId, onClose, on
     onClick={event => { if (event.target === event.currentTarget && !saving) onClose(); }}>
     <div className="paragraph-link-dialog__body">
       <header><h2 id="paragraph-link-title">アウトラインに紐づける</h2><button type="button" aria-label="閉じる" disabled={saving} onClick={onClose}>×</button></header>
-      <p className="paragraph-link-dialog__preview">段落：{paragraph.heading || paragraph.content.slice(0,80)}</p>
+      <p className="paragraph-link-dialog__preview">本文：{paragraph.content.slice(0,80)}</p>
+      <p className="paragraph-link-dialog__preview">選んだ項目が段落の見出しになります。項目を編集すると見出しも変わります。本文はそのままです。</p>
       <input type="search" aria-label="アウトラインを検索" placeholder="アウトラインを検索" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="paragraph-link-dialog__options" role="radiogroup" aria-label="紐づけ先">
         {visible.map(row => <label key={row.id} className="paragraph-link-dialog__option" data-selected={selected===row.id}
@@ -43,7 +44,7 @@ export function ParagraphLinkDialog({ paragraph, rows, currentRowId, onClose, on
         </label>)}
         {visible.length === 0 ? <p>{candidates.length ? "一致する項目はありません。" : "アウトラインに文章を追加すると紐づけられます。"}</p> : null}
       </div>
-      {chosen ? <p className="paragraph-link-dialog__preview">見出し：{outlineHeadingText(chosen.content)}（同期）</p> : null}
+      {chosen ? <p className="paragraph-link-dialog__preview">新しい見出し：{outlineHeadingText(chosen.content)}</p> : null}
       {error ? <p role="alert" className="error-message">{error}</p> : null}
       <footer>
         {currentRowId || paragraph.outline_row_id ? <button type="button" disabled={saving} onClick={() => void submit("")}>紐づけ解除</button> : null}

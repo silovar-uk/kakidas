@@ -40,7 +40,7 @@ import {
 
 export type EntryComposerHandle = {
   focus: (options?: { scroll?: boolean; delay?: number; heading?: boolean }) => void;
-  /** 段落の欄で使う。見出しに文を入れ、本文は空にする(「段落にする」)。 */
+  /** 段落の欄で使う。選んだ項目を見出しにし、本文は空にする。 */
   prefillParagraph: (heading: string, rowId?: string) => void;
   /** 書き口へ文を入れる(どこで貼っても)。カーソルの位置へ差し込む。 */
   insertText: (text: string) => void;
@@ -70,8 +70,6 @@ type EntryComposerProps = {
   /** 書き口がいる欄。行き先はこれで決まる(URLだけを書いたときは参考URLへ)。 */
   slot?: EntryKind;
   /** 下書きの復元・引き継ぎで、書き口の欄を合わせてほしいときに呼ぶ。 */
-  /** 明示操作でのみ、現在のアウトライン下書きを段落へ移す。 */
-  onConvertToParagraph?: () => void;
   /** フォーカス時に現在の欄を通知する。 */
   onWritingFocus?: () => void;
   onCaretIndent?: () => void;
@@ -150,7 +148,6 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       kind: baseKind,
       variant,
       slot: slotProp = "sentence",
-      onConvertToParagraph,
       onWritingFocus,
       onCaretIndent,
       onCaretOutdent,
@@ -917,7 +914,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
           return;
         }
         if (event.key === "Enter" && event.shiftKey && slot === "sentence") {
-          // 改行だけを追加し、段落へは移動しない。変換は専用ボタンで明示する。
+          // 改行だけを追加し、段落へは移動しない。
           return;
         }
         if (event.key === "Enter") {
@@ -1182,14 +1179,6 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
 
         {(isDesk ? slot === "paragraph" : isParagraph) && Boolean(value.trim()) ? (
           <ParagraphMarkdownPreview source={value} />
-        ) : null}
-
-        {isDesk && slot === "sentence" && Boolean(value.trim() || headingValue.trim()) && onConvertToParagraph ? (
-          <div className="entry-composer__route entry-composer__route--convert">
-            <button type="button" className="entry-composer__convert" onClick={onConvertToParagraph}>
-              段落にする <span aria-hidden="true">↗</span>
-            </button>
-          </div>
         ) : null}
 
         {isReferenceUrl ? (

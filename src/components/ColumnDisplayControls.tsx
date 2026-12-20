@@ -52,6 +52,6 @@ export function ColumnDisplayControls({ kind, spacing, fontSize, onSpacing, onFo
       value={spacing} min={SPACING_MIN} max={SPACING_MAX} onChange={onSpacing} />
     <NumberControl label="文字サイズ" accessibleLabel={`${name}の文字サイズ（px）`}
       value={fontSize} min={FONT_MIN} max={FONT_MAX} onChange={onFontSize} />
-    {onToggleOutlineLinkedView ? <button className="paragraph-linked-view-toggle" type="button" aria-pressed={Boolean(outlineLinkedView)} onClick={onToggleOutlineLinkedView}>構成連動</button> : null}
+    {onToggleOutlineLinkedView ? <button className="paragraph-linked-view-toggle" type="button" aria-pressed={Boolean(outlineLinkedView)} onClick={onToggleOutlineLinkedView} title="段落をアウトラインの項目ごとにまとめて表示">アウトライン順</button> : null}
   </div>;
 }

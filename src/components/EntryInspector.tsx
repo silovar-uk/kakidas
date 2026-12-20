@@ -9,8 +9,6 @@ import {
   type EntryKind,
   type EntryTreeNode,
   type EntryUpdate,
-  ENTRY_KIND_LABEL,
-  ENTRY_KIND_MOVE_TARGETS,
 } from "../types/memo";
 
 export type RowMove = "indent" | "outdent" | "up" | "down";
@@ -26,9 +24,6 @@ export type EntryActions = {
   onMoveRow?: (entryId: string, action: RowMove) => void;
   moveState?: RowMoveState;
   onZoom?: (entryId: string) => void;
-  /** 「段落に複製」(P2) / 「段落にする」(P3)。 */
-  onGrow?: (entryId: string) => void;
-  growLabel?: string;
   /** 参考URLだけ。「アウトラインに引く」。 */
   onPull?: (entryId: string) => void;
   /** falseを返したときは、確認を取り消したものとして閉じない。 */
@@ -36,7 +31,6 @@ export type EntryActions = {
   /** 選択した項目を根として、その子孫も含めてコピーする。 */
   onCopyBranch?: (entryId: string, mode: OutlineCopyMode) => Promise<boolean>;
   onCreateMemoFromEntry: (entryId: string) => Promise<boolean>;
-  onMoveToKind: (entryId: string, targetKind: EntryKind) => Promise<boolean>;
   onDelete: (entryId: string) => Promise<unknown>;
 };
 
@@ -69,7 +63,6 @@ export function EntryActionsPanel({
   const isReferenceUrl = kind === "word" && Boolean(entry.link_url.trim());
   const isOutline = kind === "sentence";
   const busy = disabled || isWorking;
-  const moveTargets = ENTRY_KIND_MOVE_TARGETS[kind];
   const state = actions.moveState;
 
   const run = async (action: () => Promise<unknown> | unknown, { keepOpen = false }: { keepOpen?: boolean } = {}) => {
@@ -134,11 +127,6 @@ export function EntryActionsPanel({
         {!isReferenceUrl ? (
           <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onToggleCompleted(entry.id))}>
             {entry.is_completed ? "未完了に戻す" : "完了にする"}
-          </button>
-        ) : null}
-        {isOutline && actions.onGrow ? (
-          <button type="button" className="entry-inspector__chip" disabled={busy} aria-label={actions.growLabel ?? "段落に複製"} onClick={() => void run(() => actions.onGrow?.(entry.id))}>
-            {actions.growLabel ?? "段落に複製"}
           </button>
         ) : null}
         {isOutline && actions.onZoom ? (
@@ -211,11 +199,6 @@ export function EntryActionsPanel({
             新しいメモにする
           </button>
         ) : null}
-        {moveTargets.map((target) => (
-          <button key={target} type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onMoveToKind(entry.id, target))}>
-            {ENTRY_KIND_LABEL[target]}へ移動
-          </button>
-        ))}
       </section>
 
       <section className="entry-inspector__section entry-inspector__chips entry-inspector__chips--end">
