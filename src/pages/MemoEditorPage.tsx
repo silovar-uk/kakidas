@@ -1616,6 +1616,7 @@ export function MemoEditorPage() {
           onCloudSave={openUpload} onCloudSync={()=>void handleCloudSync()}
           onChat={handleChat} onCopy={()=>void handleCopyMemo()} onDownload={handleDownload}
           onShortcuts={()=>window.dispatchEvent(new Event('kakidas:show-shortcuts'))}
+          onMarkdown={()=>window.dispatchEvent(new Event('kakidas:show-markdown'))}
           onDeleteCompleted={()=>void handleDeleteCompleted()} onDeleteMemo={()=>void handleDeleteMemo()}
           options={[
             {label:'項目の日時を表示',value:showEntryTimestamps,onChange:setShowEntryTimestamps},

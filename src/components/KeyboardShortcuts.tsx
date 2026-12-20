@@ -169,13 +169,16 @@ export function KeyboardShortcuts() {
       }
     };
     const showHelp = () => setPanel("help");
+    const showMarkdown = () => setPanel("markdown");
     const showCommands = () => openCommands();
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("kakidas:show-shortcuts", showHelp);
+    window.addEventListener("kakidas:show-markdown", showMarkdown);
     window.addEventListener("kakidas:open-command-palette", showCommands);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("kakidas:show-shortcuts", showHelp);
+      window.removeEventListener("kakidas:show-markdown", showMarkdown);
       window.removeEventListener("kakidas:open-command-palette", showCommands);
     };
   });

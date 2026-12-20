@@ -28,6 +28,15 @@ try {
   await page.keyboard.press("Control+Alt+m");
   await guide.waitFor({ state: "hidden" });
 
+  // The list header menu opens Markdown directly and closes itself.
+  await page.getByLabel("一覧のツールを開く").click();
+  await page.locator(".memo-tools-menu").getByRole("button", { name: "Markdown記法", exact: true }).click();
+  await guide.waitFor({ state: "visible" });
+  assert.equal(await page.locator(".memo-tools-menu[open]").count(), 0);
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.classList.contains("memo-tools-menu__trigger"));
+
   // The normal shortcut help also exposes the reference, and existing shortcuts still work.
   await page.keyboard.press("Control+Slash");
   await help.waitFor({ state: "visible" });
@@ -62,6 +71,15 @@ try {
   await guide.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.classList.contains("memo-title-input"));
   assert.equal(await title.inputValue(), "Markdownの確認");
+
+  // The editor header menu opens Markdown directly and closes itself.
+  await page.getByRole("button", { name: "メモの操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Markdown記法", exact: true }).click();
+  await guide.waitFor({ state: "visible" });
+  await page.getByRole("menu", { name: "メモの操作", exact: true }).waitFor({ state: "hidden" });
+  await guide.getByRole("button", { name: "閉じる", exact: true }).click();
+  await guide.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.classList.contains("memo-actions__trigger"));
 
   // New outline heading marks are purely visual; existing row IDs, hierarchy and numbering must not change.
   const rows = page.locator(".outline__tree [data-outline-id]");
@@ -123,9 +141,9 @@ try {
   // Narrow viewport: touch-accessible through the existing ellipsis menu.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "メモの操作", exact: true }).click();
-  await page.getByRole("menuitem", { name: "ショートカット", exact: true }).click();
-  await help.getByRole("button", { name: "Markdown記法", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Markdown記法", exact: true }).click();
   await guide.waitFor({ state: "visible" });
+  await page.getByRole("menu", { name: "メモの操作", exact: true }).waitFor({ state: "hidden" });
   const layout = await guide.locator(".markdown-reference").evaluate(el => ({
     width: el.clientWidth, scrollWidth: el.scrollWidth,
     height: el.clientHeight, scrollHeight: el.scrollHeight,
@@ -136,7 +154,7 @@ try {
   await guide.getByRole("button", { name: "閉じる", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   await context.close();
-  console.log("OK Markdown: shortcut, help, palette, rendering, focus, outline headings, hierarchy, and mobile layout");
+  console.log("OK Markdown: shortcut, direct header menus, help, palette, rendering, focus, outline headings, hierarchy, and mobile layout");
 } finally {
   await browser.close();
 }

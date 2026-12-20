@@ -6,7 +6,7 @@ type Props={
   sortMode:EntrySortMode; onSort:(mode:EntrySortMode)=>void;
   options:{label:string;value:boolean;onChange:(value:boolean)=>void}[];
   onCloudSave:()=>void;onCloudSync:()=>void; cloudEnabled:boolean;
-  onChat:()=>void;onCopy:()=>void;onDownload:()=>void;onShortcuts:()=>void;
+  onChat:()=>void;onCopy:()=>void;onDownload:()=>void;onShortcuts:()=>void;onMarkdown:()=>void;
   onDeleteCompleted:()=>void; onDeleteMemo:()=>void;
   attention?:string|null;
 };
@@ -36,6 +36,7 @@ export function MemoActionsMenu(props:Props){
   {props.options.map(option=><button role="menuitemcheckbox" key={option.label} aria-checked={option.value} onClick={()=>option.onChange(!option.value)}>{option.label}</button>)}
   {window.matchMedia('(max-width:920px)').matches?<button role="menuitem" onClick={action(()=>window.dispatchEvent(new Event('kakidas:open-margin')))}>余白を開く</button>:null}
   <button role="menuitem" onClick={action(props.onShortcuts)}>ショートカット</button>
+  <button role="menuitem" onClick={action(()=>{buttonRef.current?.focus({preventScroll:true});props.onMarkdown()})}>Markdown記法</button>
   <p className="memo-actions__caption">整理</p>
   <button role="menuitem" onClick={action(props.onDeleteCompleted)}>完了をまとめて削除</button>
   <button role="menuitem" className="memo-actions__danger" onClick={action(props.onDeleteMemo)}>メモを削除</button>

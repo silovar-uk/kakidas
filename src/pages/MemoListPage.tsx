@@ -1253,6 +1253,19 @@ export function MemoListPage() {
 
                 <div className="memo-tools-menu__divider" />
 
+                <button
+                  type="button"
+                  className="memo-tools-menu__item"
+                  onClick={(event) => {
+                    const menu = event.currentTarget.closest("details");
+                    menu?.removeAttribute("open");
+                    menu?.querySelector("summary")?.focus({ preventScroll: true });
+                    window.dispatchEvent(new Event("kakidas:show-markdown"));
+                  }}
+                >
+                  <span aria-hidden="true">?</span><span>Markdown記法</span>
+                </button>
+
                 <label className="memo-tools-menu__toggle">
                   <input
                     type="checkbox"
