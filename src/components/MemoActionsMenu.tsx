@@ -1,9 +1,11 @@
 import {useEffect,useRef,useState} from "react";
 import {lockBodyScroll} from "../lib/bodyScrollLock";
 import {MoreIcon} from "./icons";
+import {ParagraphSpacingMenu,type ParagraphSpacing} from "./ParagraphSpacingMenu";
 import {ENTRY_SORT_MODES,ENTRY_SORT_MODE_LABEL,type EntrySortMode} from "../types/memo";
 type Props={
   sortMode:EntrySortMode; onSort:(mode:EntrySortMode)=>void;
+  paragraphSpacing:ParagraphSpacing; onParagraphSpacing:(value:ParagraphSpacing)=>void;
   options:{label:string;value:boolean;onChange:(value:boolean)=>void}[];
   onCloudSave:()=>void;onCloudSync:()=>void; cloudEnabled:boolean;
   onChat:()=>void;onCopy:()=>void;onDownload:()=>void;onShortcuts:()=>void;onMarkdown:()=>void;
@@ -33,6 +35,7 @@ export function MemoActionsMenu(props:Props){
   <p className="memo-actions__caption">参考URLの並び順</p>
   {ENTRY_SORT_MODES.map(mode=><button key={mode} role="menuitemradio" aria-checked={mode===props.sortMode} onClick={()=>{props.onSort(mode);close()}}>{ENTRY_SORT_MODE_LABEL[mode]}</button>)}
   <p className="memo-actions__caption">表示</p>
+  <ParagraphSpacingMenu value={props.paragraphSpacing} onChange={value=>{props.onParagraphSpacing(value);close()}}/>
   {props.options.map(option=><button role="menuitemcheckbox" key={option.label} aria-checked={option.value} onClick={()=>option.onChange(!option.value)}>{option.label}</button>)}
   {window.matchMedia('(max-width:920px)').matches?<button role="menuitem" onClick={action(()=>window.dispatchEvent(new Event('kakidas:open-margin')))}>余白を開く</button>:null}
   <button role="menuitem" onClick={action(props.onShortcuts)}>ショートカット</button>

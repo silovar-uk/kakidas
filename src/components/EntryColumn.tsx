@@ -16,6 +16,7 @@ import {
   type EntryComposerHandle,
 } from "./EntryComposer";
 import { EntryItem } from "./EntryItem";
+import { ParagraphSpacingMenu, type ParagraphSpacing } from "./ParagraphSpacingMenu";
 import { ReferenceWorkspace } from "./ReferenceWorkspace";
 import { MobileEntryActionSheet } from "./MobileEntryActionSheet";
 import type { EntryTagSummary } from "../lib/memoTags";
@@ -73,6 +74,8 @@ type EntryColumnProps = {
   onOutlineNumberedChange?: (numbered: boolean) => void;
   /** 本文だけを密に眺める簡易表示か。 */
   compactView?: boolean;
+  paragraphSpacing?: ParagraphSpacing;
+  onParagraphSpacing?: (value: ParagraphSpacing) => void;
   /** 現在のメモで使われている項目タグ。候補表示だけに使う。 */
   tagSuggestions: EntryTagSummary[];
   /** 新規メモ作成直後、対象区分の入力欄へ一度だけフォーカスする。 */
@@ -210,6 +213,8 @@ export function EntryColumn({
   outlineNumbered = false,
   onOutlineNumberedChange,
   compactView = false,
+  paragraphSpacing,
+  onParagraphSpacing,
   tagSuggestions,
   addAtBottom = false,
   disabled = false,
@@ -1337,6 +1342,7 @@ export function EntryColumn({
               {kind !== "word" ? <FormatMenuItem memoId={memoId} target={kind === "sentence" ? "outline" : "paragraphHeading"} onClose={()=>setIsHeaderMenuOpen(false)}/> : null}
               {kind === "sentence" ? <button role="menuitemcheckbox" aria-checked={showCompletedOutline} onClick={() => {onToggleShowCompletedOutline?.();setIsHeaderMenuOpen(false)}}>完了済みを表示</button> : null}
               {kind === "sentence" ? <button role="menuitemcheckbox" aria-checked={outlineDense} onClick={() => {setOutlineDense((current) => !current);setIsHeaderMenuOpen(false)}}>高密度で表示</button> : null}
+              {kind === "paragraph" && paragraphSpacing && onParagraphSpacing ? <ParagraphSpacingMenu value={paragraphSpacing} onChange={value=>{onParagraphSpacing(value);setIsHeaderMenuOpen(false);window.requestAnimationFrame(()=>headerMenuRef.current?.querySelector("button")?.focus({preventScroll:true}))}}/> : null}
               <button role="menuitemcheckbox" aria-checked={isTagGrouped} onClick={() => {changeDisplayMode(isTagGrouped ? "plain" : "tag_grouped");setIsHeaderMenuOpen(false)}}>タグでまとめる</button>
               {isTagGrouped ? <button role="menuitemcheckbox" aria-checked={isTagOrderLocked} onClick={() => {toggleTagOrderLock();setIsHeaderMenuOpen(false)}}>順番固定</button> : null}
               {kind === "sentence" ? (

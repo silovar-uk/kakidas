@@ -1,0 +1,39 @@
+/* 段落の絞りは文字サイズ・行送り・データ構造に触れず、閲覧時の縦余白のみ変更。 */
+.paragraph-spacing-menu { padding: 4px; min-width: 0; }
+.paragraph-spacing-menu__label {
+  display: block; color: var(--color-ink-3); font-size: 11px; margin: 0 4px 4px;
+}
+.paragraph-spacing-menu__options {
+  display: flex; gap: 3px; padding: 3px; border: 1px solid var(--color-line);
+  border-radius: var(--radius-s);
+}
+.paragraph-spacing-menu__options button {
+  flex: 1 1 0; min-width: 0; width: auto; padding: 5px 4px;
+  justify-content: center; gap: 2px; white-space: nowrap;
+}
+.paragraph-spacing-menu__options button[aria-checked="true"] {
+  background: var(--color-shu-wash); color: var(--color-shu-ink); font-weight: 600;
+}
+.editor-page[data-paragraph-spacing="tight"] {
+  --paragraph-item-padding: 6px;
+  --paragraph-block-gap: .28em;
+}
+.editor-page[data-paragraph-spacing="dense"] {
+  --paragraph-item-padding: 2px;
+  --paragraph-block-gap: .1em;
+}
+.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
+  .entry-column--paragraph .entry-item:not(.entry-item--editing) {
+  padding-block: var(--paragraph-item-padding);
+}
+.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
+  .entry-column--paragraph .paragraph-markdown-card__body .paragraph-markdown > p:not(:first-child) {
+  margin-block-start: var(--paragraph-block-gap);
+}
+.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
+  .entry-column--paragraph .paragraph-markdown-card__body .paragraph-markdown > p:not(:last-child) {
+  margin-block-end: var(--paragraph-block-gap);
+}
+@media (max-width: 920px) {
+  .paragraph-spacing-menu__options button { min-height: 40px; }
+}

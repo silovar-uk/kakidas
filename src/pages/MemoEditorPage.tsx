@@ -13,6 +13,7 @@ import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/desk
 import {createPortal,flushSync} from "react-dom";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
+import type { ParagraphSpacing } from "../components/ParagraphSpacingMenu";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
 import {useCloudMemos} from "../hooks/useCloudMemos";
 import {type MemoSyncMetaRow,getLinkHostname} from "../types/memo";
@@ -108,6 +109,7 @@ const HIDE_COMPLETED_ENTRIES_STORAGE_KEY = "kakidas.hide-completed-entries";
 const SHOW_COMPLETED_OUTLINE_STORAGE_KEY = "kakidas.show-completed-outline.v1";
 const ADD_ENTRIES_AT_BOTTOM_STORAGE_KEY = "kakidas.add-entries-at-bottom";
 const COMPACT_ENTRY_VIEW_STORAGE_KEY = "kakidas.compact-entry-view";
+const PARAGRAPH_SPACING_STORAGE_KEY = "kakidas.paragraph-spacing.v1";
 const COLLAPSED_ENTRY_COLUMNS_STORAGE_KEY = "kakidas.collapsed-entry-columns.v1";
 const WORKSPACE_KINDS = ENTRY_KIND_ORDER;
 /** 書き口がいない欄の入口。ボタンの読み上げ名と、見せる文。 */
@@ -218,6 +220,15 @@ function readCompactEntryView(): boolean {
   } catch {
     return false;
   }
+}
+
+/** 段落間の絞り。本文と階層を変更せず、端末の表示設定だけを保持する。 */
+function readParagraphSpacing(): ParagraphSpacing {
+  try {
+    const saved = window.localStorage.getItem(PARAGRAPH_SPACING_STORAGE_KEY);
+    if (saved === "normal" || saved === "tight" || saved === "dense") return saved;
+  } catch { /* 保存できなくても表示は切り替えられる */ }
+  return "tight";
 }
 
 export function MemoEditorPage() {
@@ -454,6 +465,10 @@ export function MemoEditorPage() {
   const [compactEntryView, setCompactEntryView] = useState(
     readCompactEntryView,
   );
+  const [paragraphSpacing, setParagraphSpacing] = useState(readParagraphSpacing);
+  useEffect(() => {
+    try { window.localStorage.setItem(PARAGRAPH_SPACING_STORAGE_KEY, paragraphSpacing); } catch { /* 端末設定 */ }
+  }, [paragraphSpacing]);
   const [collapsedEntryColumns, setCollapsedEntryColumns] = useState<CollapsedEntryColumns>(
     readCollapsedEntryColumns,
   );
@@ -1590,6 +1605,7 @@ export function MemoEditorPage() {
       className={`app-shell editor-page ${
         compactEntryView ? "editor-page--compact" : ""
       } ${isSeisho ? "editor-page--seisho" : ""}`}
+      data-paragraph-spacing={paragraphSpacing}
     >
       <header className="editor-header editor-header--shitate">
         <Link to="/" className="back-link" aria-label="メモ一覧へ戻る" title="メモ一覧へ" onClick={e=>{e.preventDefault();void handleReturnToMemoList()}}><BackIcon /></Link>
@@ -1613,6 +1629,7 @@ export function MemoEditorPage() {
         <MemoActionsMenu cloudEnabled={Boolean(user)}
           attention={memo.sync_meta?.cloud_state==='conflict'?'クラウドとの差分があります':null}
           sortMode={entrySortMode} onSort={setEntrySortMode}
+          paragraphSpacing={paragraphSpacing} onParagraphSpacing={setParagraphSpacing}
           onCloudSave={openUpload} onCloudSync={()=>void handleCloudSync()}
           onChat={handleChat} onCopy={()=>void handleCopyMemo()} onDownload={handleDownload}
           onShortcuts={()=>window.dispatchEvent(new Event('kakidas:show-shortcuts'))}
@@ -1763,6 +1780,8 @@ export function MemoEditorPage() {
             outlineNumbered={outlineNumbered}
             onOutlineNumberedChange={setOutlineNumbered}
             compactView={compactEntryView}
+            paragraphSpacing={kind === "paragraph" ? paragraphSpacing : undefined}
+            onParagraphSpacing={kind === "paragraph" ? setParagraphSpacing : undefined}
             tagSuggestions={entryTagSuggestions}
             disabled={isUploading}
             addAtBottom={addEntriesAtBottom}
