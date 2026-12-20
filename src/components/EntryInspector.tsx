@@ -6,6 +6,7 @@ import { formatEntryCreatedAt } from "../lib/formatDate";
 import type { OutlineCopyMode } from "../lib/outlineCopy.js";
 import type { EntryTagSummary } from "../lib/memoTags";
 import {
+  ENTRY_KIND_LABEL,
   type EntryKind,
   type EntryTreeNode,
   type EntryUpdate,
