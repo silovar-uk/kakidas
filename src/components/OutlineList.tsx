@@ -100,6 +100,8 @@ type OutlineListProps = {
   disabled?: boolean;
   /** 高密度表示か。切り替えは列のメニュー(EntryColumn)に置く。 */
   dense: boolean;
+  displaySpacing?: number;
+  displayFontSize?: number;
   /** 行頭を階層番号で描く。falseならビュレット。 */
   numbered?: boolean;
   /** Undo操作が可能かを見出しへ通知する。 */
@@ -217,6 +219,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   onInlineDraftChange,
   disabled = false,
   dense,
+  displaySpacing,
+  displayFontSize,
   numbered = false,
   onUndoAvailabilityChange,
   showCompletedOutline = false,
@@ -1746,7 +1750,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     });
     observer.observe(tree);
     return () => observer.disconnect();
-  }, [editingId, editingValue, pending?.value, dense]);
+  }, [editingId, editingValue, pending?.value, dense, displaySpacing, displayFontSize]);
   const confirmPasteReview = () => {
     const review = pasteReview;
     if (!review) return;

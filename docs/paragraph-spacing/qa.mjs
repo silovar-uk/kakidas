@@ -13,7 +13,20 @@ try {
   const column = page.locator(".entry-column--paragraph");
   const editor = page.locator(".editor-page[data-paragraph-spacing]");
   await editor.waitFor();
-  assert.equal(await editor.getAttribute("data-paragraph-spacing"), "tight");
+  assert.equal(await editor.getAttribute("data-paragraph-spacing"), "6");
+  const outline = page.locator(".entry-column--sentence");
+  const field = (pane, name) => pane.getByRole("spinbutton",{name,exact:true});
+  const setNumber = async (pane, name, value, attr) => {
+    const input = field(pane,name);
+    await input.fill(String(value));
+    await input.press("Enter");
+    await page.waitForFunction(({attr,value})=>document.querySelector(".editor-page")?.getAttribute(attr)===String(value),{attr,value});
+    assert.equal(await input.inputValue(),String(value));
+  };
+  for (const name of ["絞り","文字サイズ"]) {
+    await field(column,`段落の${name}（px）`).waitFor({state:"visible"});
+    await field(outline,`アウトラインの${name}（px）`).waitFor({state:"visible"});
+  }
   for (const source of ["絞りテストA\n\n次の段落", "絞りテストB"]) {
     await selectKind(page,"paragraph");
     const desk = column.getByRole("textbox",{name:"書く",exact:true}).first();
@@ -46,31 +59,79 @@ try {
     await menu.waitFor({state:"hidden"});
   };
   const tight=await metrics();
-  await choose(globalMore,"標準","normal");
+  await choose(globalMore,"標準","12");
   const normal=await metrics();
-  await choose(columnMore,"最小","dense");
+  await choose(columnMore,"最小","0");
   const dense=await metrics();
   for(const key of ["padding","height","margin"]) {
     assert.ok(normal[key]>tight[key]&&tight[key]>dense[key],JSON.stringify({key,normal,tight,dense}));
   }
   for(const key of ["font","lineHeight"]) assert.equal(normal[key],dense[key]);
   assert.deepEqual(await snapshot(),before);
+  await setNumber(column,"段落の絞り（px）",7,"data-paragraph-spacing");
+  const custom=await metrics();
+  assert.equal(custom.padding,14);
+  assert.equal(custom.font,normal.font);
+  await setNumber(column,"段落の文字サイズ（px）",20,"data-paragraph-font-size");
+  assert.equal((await metrics()).font,"20px");
+  // Numeric inputs are independent for the outline and preserve its hierarchy.
+  for(const content of ["アウトラインの絞りA","アウトラインの絞りB"]) {
+    await page.keyboard.press("Control+Shift+1");
+    const pending=outline.locator(".outline__edit--pending");
+    await pending.fill(content); await pending.press("Enter");
+    await outline.locator(".outline__content").filter({hasText:content}).waitFor();
+  }
+  const rowB=outline.locator(".outline__item[data-outline-id]").filter({hasText:"アウトラインの絞りB"}).first();
+  await rowB.focus(); await page.keyboard.press("Tab");
+  await page.waitForFunction(()=>[...document.querySelectorAll(".outline__item[data-outline-id]")].some(el=>el.getAttribute("aria-level")==="2" && el.querySelector(".outline__content")?.textContent==="アウトラインの絞りB"));
+  const outlineRows=outline.locator(".outline__item[data-outline-id]");
+  const outlineSnapshot=()=>outlineRows.evaluateAll(els=>els.map(el=>({id:el.getAttribute("data-outline-id"),parent:el.getAttribute("data-outline-parent-id"),depth:el.getAttribute("aria-level"),text:el.querySelector(".outline__content")?.textContent})));
+  const outlineBefore=await outlineSnapshot();
+  const outlineMetrics=()=>rowB.evaluate(el=>({height:el.getBoundingClientRect().height,font:getComputedStyle(el.querySelector(".outline__content")).fontSize}));
+  await setNumber(outline,"アウトラインの絞り（px）",9,"data-outline-spacing");
+  const roomy=await outlineMetrics();
+  await setNumber(outline,"アウトラインの絞り（px）",0,"data-outline-spacing");
+  assert.ok((await outlineMetrics()).height<roomy.height);
+  await setNumber(outline,"アウトラインの文字サイズ（px）",21,"data-outline-font-size");
+  assert.equal((await outlineMetrics()).font,"21px");
+  assert.equal((await metrics()).font,"20px");
+  assert.deepEqual(await outlineSnapshot(),outlineBefore);
   await page.reload();
   await column.locator(".entry-item").filter({hasText:"絞りテストA"}).waitFor();
-  assert.equal(await editor.getAttribute("data-paragraph-spacing"),"dense");
+  assert.equal(await editor.getAttribute("data-paragraph-spacing"),"7");
+  assert.equal(await field(column,"段落の文字サイズ（px）").inputValue(),"20");
+  assert.equal(await field(outline,"アウトラインの絞り（px）").inputValue(),"0");
+  assert.equal(await field(outline,"アウトラインの文字サイズ（px）").inputValue(),"21");
   assert.deepEqual(await snapshot(),before);
+  assert.deepEqual(await outlineSnapshot(),outlineBefore);
 
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("tab",{name:/^段落/}).first().click();
   await column.locator(".entry-item").filter({hasText:"絞りテストA"}).waitFor();
-  await choose(globalMore,"標準","normal");
+  await choose(globalMore,"標準","12");
   const mobileNormal=await metrics();
-  await choose(globalMore,"最小","dense");
+  await choose(globalMore,"最小","0");
   const mobileDense=await metrics();
   assert.ok(mobileNormal.height>mobileDense.height);
   assert.equal(mobileNormal.font,mobileDense.font);
   assert.equal(mobileNormal.lineHeight,mobileDense.lineHeight);
   assert.deepEqual(await snapshot(),before);
-  console.log("OK paragraph spacing: 3 levels, editor/column menus, persistence, unchanged data and typography, mobile layout");
+  await setNumber(column,"段落の絞り（px）",3,"data-paragraph-spacing");
+  assert.equal((await metrics()).padding,6);
+  await setNumber(column,"段落の文字サイズ（px）",18,"data-paragraph-font-size");
+  assert.equal((await metrics()).font,"18px");
+  await page.getByRole("tab",{name:/^アウトライン/}).first().click();
+  await field(outline,"アウトラインの絞り（px）").waitFor({state:"visible"});
+  await setNumber(outline,"アウトラインの絞り（px）",8,"data-outline-spacing");
+  const mobileRoomy=await outlineMetrics();
+  await setNumber(outline,"アウトラインの絞り（px）",1,"data-outline-spacing");
+  assert.ok((await outlineMetrics()).height<mobileRoomy.height);
+  await setNumber(outline,"アウトラインの文字サイズ（px）",17,"data-outline-font-size");
+  assert.equal((await outlineMetrics()).font,"17px");
+  assert.deepEqual(await outlineSnapshot(),outlineBefore);
+  await page.setViewportSize({width:320,height:844});
+  const controls = outline.getByRole("group",{name:"アウトラインの表示調整",exact:true});
+  assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("OK display controls: visible numeric spacing/font for both panes, legacy presets, persistence, data/hierarchy, mobile layout");
   await context.close();
 } finally { await browser.close(); }

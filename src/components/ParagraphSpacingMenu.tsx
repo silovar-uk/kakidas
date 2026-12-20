@@ -1,10 +1,10 @@
 export const PARAGRAPH_SPACING_OPTIONS = [
-  { value: "normal", label: "標準" },
-  { value: "tight", label: "狭め" },
-  { value: "dense", label: "最小" },
+  { value: 12, label: "標準" },
+  { value: 6, label: "狭め" },
+  { value: 0, label: "最小" },
 ] as const;
 
-export type ParagraphSpacing = typeof PARAGRAPH_SPACING_OPTIONS[number]["value"];
+export type ParagraphSpacing = number;
 
 type Props = {
   value: ParagraphSpacing;

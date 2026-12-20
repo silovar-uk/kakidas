@@ -17,6 +17,7 @@ import {
 } from "./EntryComposer";
 import { EntryItem } from "./EntryItem";
 import { ParagraphSpacingMenu, type ParagraphSpacing } from "./ParagraphSpacingMenu";
+import { ColumnDisplayControls } from "./ColumnDisplayControls";
 import { ReferenceWorkspace } from "./ReferenceWorkspace";
 import { MobileEntryActionSheet } from "./MobileEntryActionSheet";
 import type { EntryTagSummary } from "../lib/memoTags";
@@ -76,6 +77,10 @@ type EntryColumnProps = {
   compactView?: boolean;
   paragraphSpacing?: ParagraphSpacing;
   onParagraphSpacing?: (value: ParagraphSpacing) => void;
+  outlineSpacing?: number;
+  onOutlineSpacing?: (value: number) => void;
+  displayFontSize?: number;
+  onDisplayFontSize?: (value: number) => void;
   /** 現在のメモで使われている項目タグ。候補表示だけに使う。 */
   tagSuggestions: EntryTagSummary[];
   /** 新規メモ作成直後、対象区分の入力欄へ一度だけフォーカスする。 */
@@ -192,7 +197,6 @@ type TagGroupComposerState = {
 };
 
 const UNDO_WINDOW_MS = 5_500;
-const OUTLINE_DENSITY_KEY = "kakidas.outline-density.v1";
 
 function isMobileViewport() {
   return window.matchMedia("(max-width: 920px)").matches;
@@ -215,6 +219,10 @@ export function EntryColumn({
   compactView = false,
   paragraphSpacing,
   onParagraphSpacing,
+  outlineSpacing,
+  onOutlineSpacing,
+  displayFontSize,
+  onDisplayFontSize,
   tagSuggestions,
   addAtBottom = false,
   disabled = false,
@@ -296,13 +304,8 @@ export function EntryColumn({
     };
   }, [isHeaderMenuOpen, kind]);
 
-  /** アウトラインの高密度表示。端末ごとに記憶し、既定は高密度。 */
-  const [outlineDense, setOutlineDense] = useState(() => {
-    try { return window.localStorage.getItem(OUTLINE_DENSITY_KEY) !== "normal"; } catch { return true; }
-  });
-  useEffect(() => {
-    try { window.localStorage.setItem(OUTLINE_DENSITY_KEY, outlineDense ? "dense" : "normal"); } catch { /* 端末設定が保存できなくても操作可能 */ }
-  }, [outlineDense]);
+  const outlineDenseValue = isMobileViewport() ? 8 : 1;
+  const outlineDense = (outlineSpacing ?? outlineDenseValue) <= outlineDenseValue;
   const [isCompletedCollapsed, setIsCompletedCollapsed] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
@@ -1277,6 +1280,7 @@ export function EntryColumn({
       data-cf-memo={kind==="word"?undefined:memoId}
       data-display-mode={displayMode}
       data-order-locked={isTagOrderLocked}
+      data-display-controls={kind !== "word" && displayFontSize !== undefined ? "true" : undefined}
     >
       <button
         type="button"
@@ -1341,8 +1345,8 @@ export function EntryColumn({
             {isHeaderMenuOpen ? <div className="entry-column__menu" role="menu">
               {kind !== "word" ? <FormatMenuItem memoId={memoId} target={kind === "sentence" ? "outline" : "paragraphHeading"} onClose={()=>setIsHeaderMenuOpen(false)}/> : null}
               {kind === "sentence" ? <button role="menuitemcheckbox" aria-checked={showCompletedOutline} onClick={() => {onToggleShowCompletedOutline?.();setIsHeaderMenuOpen(false)}}>完了済みを表示</button> : null}
-              {kind === "sentence" ? <button role="menuitemcheckbox" aria-checked={outlineDense} onClick={() => {setOutlineDense((current) => !current);setIsHeaderMenuOpen(false)}}>高密度で表示</button> : null}
-              {kind === "paragraph" && paragraphSpacing && onParagraphSpacing ? <ParagraphSpacingMenu value={paragraphSpacing} onChange={value=>{onParagraphSpacing(value);setIsHeaderMenuOpen(false);window.requestAnimationFrame(()=>headerMenuRef.current?.querySelector("button")?.focus({preventScroll:true}))}}/> : null}
+              {kind === "sentence" && onOutlineSpacing ? <button role="menuitemcheckbox" aria-checked={outlineDense} onClick={() => {onOutlineSpacing(outlineDense ? outlineDenseValue + 3 : outlineDenseValue);setIsHeaderMenuOpen(false)}}>高密度で表示</button> : null}
+              {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing ? <ParagraphSpacingMenu value={paragraphSpacing} onChange={value=>{onParagraphSpacing(value);setIsHeaderMenuOpen(false);window.requestAnimationFrame(()=>headerMenuRef.current?.querySelector("button")?.focus({preventScroll:true}))}}/> : null}
               <button role="menuitemcheckbox" aria-checked={isTagGrouped} onClick={() => {changeDisplayMode(isTagGrouped ? "plain" : "tag_grouped");setIsHeaderMenuOpen(false)}}>タグでまとめる</button>
               {isTagGrouped ? <button role="menuitemcheckbox" aria-checked={isTagOrderLocked} onClick={() => {toggleTagOrderLock();setIsHeaderMenuOpen(false)}}>順番固定</button> : null}
               {kind === "sentence" ? (
@@ -1365,6 +1369,12 @@ export function EntryColumn({
           </div>
         </div>
       </div>
+
+      {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
+        <ColumnDisplayControls kind="paragraph" spacing={paragraphSpacing} fontSize={displayFontSize} onSpacing={onParagraphSpacing} onFontSize={onDisplayFontSize}/>
+      ) : kind === "sentence" && outlineSpacing !== undefined && onOutlineSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
+        <ColumnDisplayControls kind="sentence" spacing={outlineSpacing} fontSize={displayFontSize} onSpacing={onOutlineSpacing} onFontSize={onDisplayFontSize}/>
+      ) : null}
 
       <div className="entry-list" aria-live="polite">
         {kind === "word" && !compactView ? (
@@ -1391,7 +1401,7 @@ export function EntryColumn({
             onCreateInline={async (content, parentId, index, draftId, metadata) =>
               await onCreate("sentence", content, metadata ?? {}, parentId, "bottom", draftId, undefined, index) as {id:string}}
             onRemoveInline={onRemoveInline} onRestoreInline={onRestore} onInlineDraftChange={onInlineDraftChange}
-            disabled={disabled || isDeletingAll} dense={outlineDense} numbered={outlineNumbered}
+            disabled={disabled || isDeletingAll} dense={outlineDense} displaySpacing={outlineSpacing} displayFontSize={displayFontSize} numbered={outlineNumbered}
             onUndoAvailabilityChange={(available, description) => {
               setOutlineCanUndo(available);
               setOutlineUndoDescription(description);

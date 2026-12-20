@@ -13,7 +13,7 @@ import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/desk
 import {createPortal,flushSync} from "react-dom";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
-import type { ParagraphSpacing } from "../components/ParagraphSpacingMenu";
+import { readEditorDisplay, writeEditorDisplay } from "../lib/editorDisplayPreferences";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
 import {useCloudMemos} from "../hooks/useCloudMemos";
 import {type MemoSyncMetaRow,getLinkHostname} from "../types/memo";
@@ -109,7 +109,6 @@ const HIDE_COMPLETED_ENTRIES_STORAGE_KEY = "kakidas.hide-completed-entries";
 const SHOW_COMPLETED_OUTLINE_STORAGE_KEY = "kakidas.show-completed-outline.v1";
 const ADD_ENTRIES_AT_BOTTOM_STORAGE_KEY = "kakidas.add-entries-at-bottom";
 const COMPACT_ENTRY_VIEW_STORAGE_KEY = "kakidas.compact-entry-view";
-const PARAGRAPH_SPACING_STORAGE_KEY = "kakidas.paragraph-spacing.v1";
 const COLLAPSED_ENTRY_COLUMNS_STORAGE_KEY = "kakidas.collapsed-entry-columns.v1";
 const WORKSPACE_KINDS = ENTRY_KIND_ORDER;
 /** 書き口がいない欄の入口。ボタンの読み上げ名と、見せる文。 */
@@ -220,15 +219,6 @@ function readCompactEntryView(): boolean {
   } catch {
     return false;
   }
-}
-
-/** 段落間の絞り。本文と階層を変更せず、端末の表示設定だけを保持する。 */
-function readParagraphSpacing(): ParagraphSpacing {
-  try {
-    const saved = window.localStorage.getItem(PARAGRAPH_SPACING_STORAGE_KEY);
-    if (saved === "normal" || saved === "tight" || saved === "dense") return saved;
-  } catch { /* 保存できなくても表示は切り替えられる */ }
-  return "tight";
 }
 
 export function MemoEditorPage() {
@@ -465,10 +455,13 @@ export function MemoEditorPage() {
   const [compactEntryView, setCompactEntryView] = useState(
     readCompactEntryView,
   );
-  const [paragraphSpacing, setParagraphSpacing] = useState(readParagraphSpacing);
-  useEffect(() => {
-    try { window.localStorage.setItem(PARAGRAPH_SPACING_STORAGE_KEY, paragraphSpacing); } catch { /* 端末設定 */ }
-  }, [paragraphSpacing]);
+  const [editorDisplay, setEditorDisplay] = useState(readEditorDisplay);
+  const { paragraphSpacing, outlineSpacing, paragraphFontSize, outlineFontSize } = editorDisplay;
+  useEffect(() => { writeEditorDisplay(editorDisplay); }, [editorDisplay]);
+  const setParagraphSpacing = (value: number) => setEditorDisplay(previous => ({...previous, paragraphSpacing:value}));
+  const setOutlineSpacing = (value: number) => setEditorDisplay(previous => ({...previous, outlineSpacing:value}));
+  const setParagraphFontSize = (value: number) => setEditorDisplay(previous => ({...previous, paragraphFontSize:value}));
+  const setOutlineFontSize = (value: number) => setEditorDisplay(previous => ({...previous, outlineFontSize:value}));
   const [collapsedEntryColumns, setCollapsedEntryColumns] = useState<CollapsedEntryColumns>(
     readCollapsedEntryColumns,
   );
@@ -1606,6 +1599,12 @@ export function MemoEditorPage() {
         compactEntryView ? "editor-page--compact" : ""
       } ${isSeisho ? "editor-page--seisho" : ""}`}
       data-paragraph-spacing={paragraphSpacing}
+      data-outline-spacing={outlineSpacing}
+      data-paragraph-font-size={paragraphFontSize}
+      data-outline-font-size={outlineFontSize}
+      style={{ "--paragraph-item-padding":`${paragraphSpacing}px`, "--paragraph-block-gap":`${paragraphSpacing * .7}px`,
+        "--paragraph-text-size":`${paragraphFontSize}px`, "--outline-row-spacing":`${outlineSpacing}px`,
+        "--outline-text-size":`${outlineFontSize}px` } as CSSProperties}
     >
       <header className="editor-header editor-header--shitate">
         <Link to="/" className="back-link" aria-label="メモ一覧へ戻る" title="メモ一覧へ" onClick={e=>{e.preventDefault();void handleReturnToMemoList()}}><BackIcon /></Link>
@@ -1782,6 +1781,10 @@ export function MemoEditorPage() {
             compactView={compactEntryView}
             paragraphSpacing={kind === "paragraph" ? paragraphSpacing : undefined}
             onParagraphSpacing={kind === "paragraph" ? setParagraphSpacing : undefined}
+            outlineSpacing={kind === "sentence" ? outlineSpacing : undefined}
+            onOutlineSpacing={kind === "sentence" ? setOutlineSpacing : undefined}
+            displayFontSize={kind === "paragraph" ? paragraphFontSize : kind === "sentence" ? outlineFontSize : undefined}
+            onDisplayFontSize={kind === "paragraph" ? setParagraphFontSize : kind === "sentence" ? setOutlineFontSize : undefined}
             tagSuggestions={entryTagSuggestions}
             disabled={isUploading}
             addAtBottom={addEntriesAtBottom}

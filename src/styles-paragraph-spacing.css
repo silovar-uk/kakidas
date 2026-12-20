@@ -14,26 +14,88 @@
 .paragraph-spacing-menu__options button[aria-checked="true"] {
   background: var(--color-shu-wash); color: var(--color-shu-ink); font-weight: 600;
 }
-.editor-page[data-paragraph-spacing="tight"] {
-  --paragraph-item-padding: 6px;
-  --paragraph-block-gap: .28em;
+
+/* 各欄の固定見出し直下。数字はメニューを開かずその場で調整できる。 */
+.column-display-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  min-width: 0; padding: 3px var(--pad, 12px) 5px;
+  border-bottom: 1px solid var(--color-line);
+  font: 400 11px/1.35 var(--font-sans); color: var(--color-ink-2);
 }
-.editor-page[data-paragraph-spacing="dense"] {
-  --paragraph-item-padding: 2px;
-  --paragraph-block-gap: .1em;
+.column-display-controls__field {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0; white-space: nowrap;
+  min-width: 0; font-size: inherit;
 }
-.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
-  .entry-column--paragraph .entry-item:not(.entry-item--editing) {
+.column-display-controls__field input {
+  box-sizing: border-box; width: 50px; min-width: 0; max-width: 100%;
+  height: 27px; padding: 2px 3px; border: 1px solid var(--color-line-strong);
+  border-radius: 5px; background: var(--color-sheet); color: var(--color-ink);
+  font: 600 13px/1 var(--font-sans); font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.column-display-controls__field input:focus-visible { outline: 2px solid var(--color-shu); outline-offset: 1px; }
+.column-display-controls__unit { color: var(--color-ink-3); }
+@media (min-width: 921px) {
+  .editor-page:not(.editor-page--seisho) .editor-grid > .entry-column[data-display-controls="true"]:not(.entry-column--collapsed) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+}
+
+/* 段落：上下の余白と本文の文字サイズを別々に反映。 */
+.editor-page[data-paragraph-spacing] .entry-column--paragraph .entry-item:not(.entry-item--editing) {
   padding-block: var(--paragraph-item-padding);
 }
-.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
-  .entry-column--paragraph .paragraph-markdown-card__body .paragraph-markdown > p:not(:first-child) {
+.editor-page[data-paragraph-spacing] .entry-column--paragraph
+  .paragraph-markdown-card__body .paragraph-markdown > p:not(:first-child) {
   margin-block-start: var(--paragraph-block-gap);
 }
-.editor-page:is([data-paragraph-spacing="tight"], [data-paragraph-spacing="dense"])
-  .entry-column--paragraph .paragraph-markdown-card__body .paragraph-markdown > p:not(:last-child) {
+.editor-page[data-paragraph-spacing] .entry-column--paragraph
+  .paragraph-markdown-card__body .paragraph-markdown > p:not(:last-child) {
   margin-block-end: var(--paragraph-block-gap);
+}
+.editor-page[data-paragraph-font-size] .entry-column--paragraph :is(.entry-item__content, .entry-item__compact-content, .entry-item__editing-static-content) {
+  font-size: var(--paragraph-text-size);
+}
+.editor-page[data-paragraph-font-size] .entry-column--paragraph :is(.entry-item__heading, .entry-item__compact-heading) {
+  font-size: calc(var(--paragraph-text-size) * 1.08);
+}
+.editor-page[data-paragraph-font-size] :is(.entry-column--paragraph .entry-item__paragraph-editor, .entry-composer--desk[data-slot="paragraph"] .entry-composer__textarea, .mobile-paragraph-editor__textarea) {
+  font-size: var(--paragraph-text-size);
+}
+
+/* アウトライン：階層・番号・見出し比率には触れず、行ごとの高さと本文サイズを調整。 */
+.editor-page[data-outline-spacing] .entry-column--sentence .outline {
+  --outline-row-min-height: calc(max(26px, var(--outline-text-size) * 1.35) + 2 * var(--outline-row-spacing));
+}
+.editor-page[data-outline-spacing] .entry-column--sentence .outline__item {
+  min-height: var(--outline-row-min-height);
+}
+.editor-page[data-outline-font-size] .entry-column--sentence .outline__content {
+  font-size: var(--outline-text-size); padding-block: var(--outline-row-spacing);
+}
+.editor-page[data-outline-font-size] .entry-column--sentence .outline__edit {
+  font-size: var(--outline-text-size); min-height: var(--outline-row-min-height);
+  padding-block: var(--outline-row-spacing);
+}
+.editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker {
+  height: var(--outline-row-min-height); min-height: var(--outline-row-min-height);
+  padding-block-start: calc(var(--outline-row-spacing) + 1px);
 }
 @media (max-width: 920px) {
   .paragraph-spacing-menu__options button { min-height: 40px; }
+  .column-display-controls { padding-block: 2px 4px; gap: 4px 10px; }
+  .column-display-controls__field input { height: 34px; font-size: 16px; }
+  .editor-page[data-outline-spacing] .entry-column--sentence .outline {
+    --outline-row-min-height: calc(max(28px, var(--outline-text-size) * 1.35) + 2 * var(--outline-row-spacing));
+  }
+  .editor-page[data-outline-spacing] .entry-column--sentence .outline__actions .outline__mobile-actions {
+    min-height: var(--outline-row-min-height); height: var(--outline-row-min-height);
+  }
+  /* iOSでは入力欄が小さすぎるとフォーカス時に拡大されるので、編集欄だけ16px以上。 */
+  .editor-page[data-outline-font-size] .entry-column--sentence .outline__edit {
+    font-size: max(16px, var(--outline-text-size));
+  }
+  .editor-page[data-paragraph-font-size] :is(.entry-column--paragraph .entry-item__paragraph-editor, .entry-composer--desk[data-slot="paragraph"] .entry-composer__textarea, .mobile-paragraph-editor__textarea) {
+    font-size: max(16px, var(--paragraph-text-size));
+  }
 }
