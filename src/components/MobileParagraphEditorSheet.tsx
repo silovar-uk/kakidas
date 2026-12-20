@@ -28,6 +28,7 @@ type MobileParagraphEditorSheetProps = {
   initialFocus: MobileParagraphEditorFocus;
   disabled?: boolean;
   onClose: () => void;
+  headingSynced?: boolean;
   onSave: (entryId: string, patch: EntryUpdate) => Promise<unknown> | unknown;
 };
 
@@ -57,6 +58,7 @@ export function MobileParagraphEditorSheet({
   displayNumber,
   initialFocus,
   disabled = false,
+  headingSynced = false,
   onClose,
   onSave,
 }: MobileParagraphEditorSheetProps) {
@@ -224,7 +226,7 @@ export function MobileParagraphEditorSheet({
 
     const patch: EntryUpdate = {};
     if (trimmedContent !== entry.content) patch.content = trimmedContent;
-    if (heading.trim() !== entry.heading) patch.heading = heading.trim();
+    if (!headingSynced && heading.trim() !== entry.heading) patch.heading = heading.trim();
     if (note.trim() !== entry.note) patch.note = note.trim();
     if (normalizedLink !== entry.link_url) patch.link_url = normalizedLink;
 
@@ -354,12 +356,13 @@ export function MobileParagraphEditorSheet({
 
           <div className="heading-color-editor-row">
           <label className="mobile-paragraph-editor__title-field">
-            <span>段落タイトル（任意）</span>
+            <span>{headingSynced ? "見出し（アウトラインと同期）" : "段落タイトル（任意）"}</span>
             <input
               ref={headingRef}
               style={{color:headingColorHex(entry.heading_color)}}
               type="text"
-              value={heading}
+              value={headingSynced ? entry.heading : heading}
+              readOnly={headingSynced}
               disabled={disabled || isSaving}
               placeholder="タイトルを入れる"
               onChange={(event) => setHeading(event.target.value)}

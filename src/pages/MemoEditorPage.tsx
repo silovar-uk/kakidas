@@ -11,7 +11,8 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
-import {getOutlineBindings} from "../lib/outlineBinding";
+import {getOutlineBindings, outlineHeadingText} from "../lib/outlineBinding";
+import { ParagraphLinkDialog } from "../components/ParagraphLinkDialog";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import { readEditorDisplay, writeEditorDisplay } from "../lib/editorDisplayPreferences";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
@@ -226,6 +227,15 @@ export function MemoEditorPage() {
   const navigate = useNavigate();
   const [searchParams,setSearchParams]=useSearchParams();
   const isSeisho=searchParams.get('view')==='seisho';
+  const [outlineLinkedView, setOutlineLinkedView] = useState(() => {
+    try { return localStorage.getItem("kakidas.paragraph-linked-view.v1") === "true"; } catch { return false; }
+  });
+  const [bindingParagraphId, setBindingParagraphId] = useState<string | null>(null);
+  const toggleOutlineLinkedView = () => {
+    const next = !outlineLinkedView;
+    setOutlineLinkedView(next);
+    try { localStorage.setItem("kakidas.paragraph-linked-view.v1",String(next)); } catch { /* view-only preference */ }
+  };
   const paperRef=useRef<HTMLElement|null>(null);
   const location = useLocation();
   const { user } = useAuth();
@@ -1156,7 +1166,7 @@ export function MemoEditorPage() {
     };
   }, [allOutlineEntries, entrySortMode, hideCompletedEntries, showCompletedOutline, memo?.entries]);
 
-  /** 結び目: 段落の見出しが、アウトラインの1行と同じ文なら結ぶ。データは変えず、毎回求める。 */
+  /** IDリンクを優先し、旧メモの見出し一致も維持する。 */
   const bindings = useMemo(() => getOutlineBindings(memo?.entries ?? []), [memo?.entries]);
   const rowNumberById = useMemo(() => {
     const numbers = new Map<string, string>();
@@ -1411,12 +1421,13 @@ export function MemoEditorPage() {
    * 行を見出しにして、段落の書き口で書き始める(「段落にする」)。結ばれていれば、その段落へ送る。
    * 段落は、アウトラインの順に並ぶ位置へ入る(前の行に結ばれた最後の段落の後ろ、なければ後の行の最初の段落の前、なければ末尾)。
    */
-  const growRow=async(rowId:string)=>{
+  const growRow=async(rowId:string, createNew=false)=>{
     if(!memo)return;
     const row=memo.entries.find(entry=>entry.id===rowId&&entry.deleted_at===null&&entry.kind==='sentence');
     if(!row)return;
     const bound=bindings.paragraphsByRowId.get(rowId)?.[0];
-    if(bound){jumpToParagraph(bound.id,rowId);return;}
+    if(bound && !createNew){jumpToParagraph(bound.id,rowId);return;}
+    if(!row.content.trim()){setNotice("先にアウトラインの見出しを書いてください。");return;}
     if(deskRefs.current.paragraph && !deskRefs.current.paragraph.isEmpty()){
       setNotice("段落に書きかけがあります。段落の入力内容を先に保存してください。"); return;
     }
@@ -1438,7 +1449,7 @@ export function MemoEditorPage() {
       const bindRow=bindings.rowByParagraphId.get(paragraph.id);
       if(!bindRow)continue;
       const index=rowOrder.indexOf(bindRow.id);
-      if(index<myIndex)after=paragraph.id;
+      if(index<=myIndex)after=paragraph.id;
       else if(index>myIndex&&!before)before=paragraph.id;
     }
     let nextAfter:string|null=null;
@@ -1450,7 +1461,7 @@ export function MemoEditorPage() {
       if(source)source.style.viewTransitionName='';
       setParagraphAfterId(nextAfter);
       moveDeskTo('paragraph',{focus:false});
-      deskRefs.current.paragraph?.prefillParagraph(row.content);
+      deskRefs.current.paragraph?.prefillParagraph(outlineHeadingText(row.content), row.id);
       // 描き直した後に、見出しの欄へ同じ名前を付け替える(行の文が見出しへ飛ぶ)
       return Promise.resolve().then(()=>{
         const heading=deskHosts.paragraph.querySelector<HTMLElement>('.entry-composer__paragraph-title');
@@ -1458,7 +1469,7 @@ export function MemoEditorPage() {
       });
     },{scoped:true});
     deskHosts.paragraph.querySelector<HTMLElement>('.entry-composer__paragraph-title')?.style.removeProperty('view-transition-name');
-    deskRefs.current.paragraph?.focus({scroll:false,delay:0,heading:true});
+    deskRefs.current.paragraph?.focus({scroll:false,delay:0});
     deskHosts.paragraph.scrollIntoView({block:'nearest'});
   };
 
@@ -1772,8 +1783,8 @@ export function MemoEditorPage() {
             memoId={memo.id}
             memoUpdatedAt={memo.updated_at}
             kind={kind}
-            entries={entriesByKind[kind]}
-            allOutlineEntries={kind === 'sentence' ? allOutlineEntries : undefined}
+            entries={kind === 'paragraph' && outlineLinkedView ? getEntryTree(hideCompletedEntries ? memo.entries.filter(entry => !entry.is_completed) : memo.entries, 'paragraph', 'manual') : entriesByKind[kind]}
+            allOutlineEntries={kind === 'sentence' || kind === 'paragraph' ? allOutlineEntries : undefined}
             isActiveOnMobile={activeKind === kind}
             isCollapsed={effectiveCollapsed[kind]}
             canCollapse={openEntryColumnCount > 1}
@@ -1818,6 +1829,10 @@ export function MemoEditorPage() {
             lensIds={lensIds}
             onGrowRow={growRow}
             onJumpToRow={jumpToRow}
+            onLinkParagraph={kind === "paragraph" ? setBindingParagraphId : undefined}
+            onCreateLinkedParagraph={kind === "paragraph" ? rowId => { void growRow(rowId,true); } : undefined}
+            outlineLinkedView={kind === "paragraph" && outlineLinkedView}
+            onToggleOutlineLinkedView={kind === "paragraph" ? toggleOutlineLinkedView : undefined}
             onPullToOutline={pullToOutline}
             citationRowIds={citationRowIds}
             onJumpToCitation={jumpToCitation}
@@ -1848,6 +1863,11 @@ export function MemoEditorPage() {
           />
         ))}
       </section>
+      {bindingParagraphId && memo.entries.some(entry => entry.id === bindingParagraphId && entry.kind === "paragraph" && entry.deleted_at === null) ? (
+        <ParagraphLinkDialog key={bindingParagraphId} paragraph={memo.entries.find(entry => entry.id === bindingParagraphId)!}
+          rows={allOutlineEntries} currentRowId={bindings.rowByParagraphId.get(bindingParagraphId)?.id}
+          onClose={() => setBindingParagraphId(null)} onSave={async rowId => { await updateEntry(bindingParagraphId,{outline_row_id: rowId}); }} />
+      ) : null}
 
       </>}
 

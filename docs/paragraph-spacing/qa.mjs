@@ -150,6 +150,46 @@ try {
   await page.setViewportSize({width:320,height:844});
   const controls = outline.getByRole("group",{name:"アウトラインの表示調整",exact:true});
   assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  // Explicit relationships: attach already-written paragraphs, render in outline order,
+  // rename by ID and unlink without losing body.
+  await page.setViewportSize({width:1366,height:768});
+  const rowId=await rowB.getAttribute("data-outline-id");
+  assert.ok(rowId);
+  const target = outline.locator(`[data-outline-id="${rowId}"]`);
+  const first=column.locator(".entry-item").filter({hasText:"絞りテストA"}).first();
+  const second=column.locator(".entry-item").filter({hasText:"絞りテストB"}).first();
+  const firstId=await first.getAttribute("data-entry-id");
+  const secondId=await second.getAttribute("data-entry-id");
+  const attach=async card=>{
+    await card.getByRole("button",{name:"アウトラインに紐づける",exact:true}).click();
+    const dialog=page.getByRole("dialog",{name:"アウトラインに紐づける"});
+    await dialog.locator(`input[value="${rowId}"]`).check();
+    await dialog.getByRole("button",{name:"紐づける",exact:true}).click();
+    await dialog.waitFor({state:"hidden"});
+    await card.getByRole("button",{name:"段落の紐づけを変更",exact:true}).waitFor();
+  };
+  await attach(first); await attach(second);
+  await column.getByRole("button",{name:"構成連動",exact:true}).click();
+  const group=column.locator(`[data-linked-outline-id="${rowId}"]`);
+  await group.locator(`[data-entry-id="${firstId}"]`).waitFor();
+  await group.locator(`[data-entry-id="${secondId}"]`).waitFor();
+  await target.locator(".outline__content").click();
+  const editorInput=target.locator(".outline__edit");
+  await editorInput.fill("改名したアウトライン");
+  await column.locator(".entry-column__header h2").click();
+  await group.getByRole("button",{name:/改名したアウトライン/}).first().waitFor();
+  await second.getByRole("button",{name:"段落の紐づけを変更",exact:true}).click();
+  await page.getByRole("dialog",{name:"アウトラインに紐づける"}).getByRole("button",{name:"紐づけ解除",exact:true}).click();
+  const independent=column.getByRole("region",{name:"独立した段落"});
+  await independent.locator(`[data-entry-id="${secondId}"]`).waitFor();
+  assert.ok((await second.textContent()).includes("絞りテストB"));
+  await page.reload();
+  await group.locator(`[data-entry-id="${firstId}"]`).waitFor();
+  await independent.locator(`[data-entry-id="${secondId}"]`).waitFor();
+  await column.getByRole("button",{name:"構成連動",exact:true}).click();
+  await column.locator(`[data-linked-outline-id="${rowId}"]`).waitFor({state:"hidden"});
+  assert.ok((await first.textContent()).includes("改名したアウトライン"));
+  console.log("OK explicit paragraph binding, rename, unlink, persistence, linked view");
   console.log("OK display controls: visible numeric spacing/font for both panes, legacy presets, persistence, data/hierarchy, mobile layout");
   await context.close();
 } finally { await browser.close(); }

@@ -1881,7 +1881,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
             }}
             onDoubleClick={event => { if (!hasFormatTextSelection(event.currentTarget)) startEdit(row); }} title="クリックして編集"><OutlineFormattedText source={row.content} /></span>}
         <span className="outline__marks">
-          {isBound ? <button type="button" className="outline__mark outline__mark--para" aria-label="段落を開く" title="この行の段落へ" onClick={() => onGrowRow?.(row.id)}>¶</button> : null}
+          {isBound ? <button type="button" className="outline__mark outline__mark--para" aria-label="段落を開く" title={`紐づく段落 ${paragraphsByRowId?.get(row.id)?.length ?? 1}件`} onClick={() => onGrowRow?.(row.id)}>¶{(paragraphsByRowId?.get(row.id)?.length ?? 0) > 1 ? paragraphsByRowId?.get(row.id)?.length : ""}</button> : null}
           {row.has_children && collapsed.has(row.id) ? <span className="outline__child-count" aria-label={`子項目${row.child_count}件を折りたたみ中`} title={`子項目${row.child_count}件を折りたたみ中`}>内{row.child_count}件</span> : null}
           {row.link_url.trim() ? <a className="outline__mark outline__mark--link" href={row.link_url} target="_blank" rel="noreferrer" aria-label="リンクを開く" title={row.link_url}>↗</a> : null}
           {row.note.trim() ? <span className="outline__mark outline__mark--note" title={row.note} aria-label="気持ち・備考あり">✎</span> : null}

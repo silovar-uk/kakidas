@@ -216,7 +216,19 @@ export async function uploadMemoToCloud(
     // 旧DBは色なしのメモを従来通り送信できる。色付きの場合は本文の書き込み前に停止し、色の消失を防ぐ。
     const probe = await client.from("entries").select("heading_color").limit(0);
     if (probe.error && !isMissingHeadingColorColumn(probe.error)) throw probe.error;
-    const entries = prepareHeadingColorUpload(toCloudEntries(snapshot.entries, userId), !probe.error);
+    const colored = prepareHeadingColorUpload(toCloudEntries(snapshot.entries, userId), !probe.error);
+    const bindingProbe = await client.from("entries").select("outline_row_id").limit(0);
+    const missingBindingColumn = bindingProbe.error &&
+      ["42703","PGRST204"].includes(bindingProbe.error.code) &&
+      String(bindingProbe.error.message).includes("outline_row_id");
+    if (bindingProbe.error && !missingBindingColumn) throw bindingProbe.error;
+    if (missingBindingColumn && snapshot.entries.some(entry => entry.outline_row_id != null))
+      throw new Error("紐づけは端末に保存されています。クラウドにも保存するにはSupabaseで段落紐づけのSQL更新を実行してください。");
+    const entries: EntryRow[] = colored.map((entry: EntryRow) => {
+      if (!missingBindingColumn) return { ...entry, outline_row_id: entry.outline_row_id ?? null };
+      const { outline_row_id: _binding, ...rest } = entry;
+      return rest;
+    });
     const { data: memoData, error: memoError } = await client
       .from("memos")
       .upsert(toCloudMemo(snapshot.memo, userId), { onConflict: "id" })

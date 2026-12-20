@@ -41,7 +41,7 @@ import {
 export type EntryComposerHandle = {
   focus: (options?: { scroll?: boolean; delay?: number; heading?: boolean }) => void;
   /** 段落の欄で使う。見出しに文を入れ、本文は空にする(「段落にする」)。 */
-  prefillParagraph: (heading: string) => void;
+  prefillParagraph: (heading: string, rowId?: string) => void;
   /** 書き口へ文を入れる(どこで貼っても)。カーソルの位置へ差し込む。 */
   insertText: (text: string) => void;
   /** 入力欄の外で貼り付けた複数行を、アウトラインへ構造化する。 */
@@ -173,6 +173,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
   ) {
     const [value, setValue] = useState("");
     const [headingValue, setHeadingValue] = useState("");
+    const [outlineRowId, setOutlineRowId] = useState<string | undefined>(undefined);
     const isDesk = variant === "desk";
     const isMobile = typeof window !== "undefined" && window.matchMedia("(max-width:920px)").matches;
     const slot: EntryKind = isDesk ? slotProp : baseKind;
@@ -240,6 +241,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
     const draftSnapshot = useMemo<EntryDraftSnapshot>(() => ({
       content: value,
       heading: headingValue,
+      outline_row_id: outlineRowId,
       tag_value: tagValue,
       note_value: noteValue,
       link_value: linkValue,
@@ -250,6 +252,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
     }), [
       activeMetaPicker,
       headingValue,
+      outlineRowId,
       linkDraft,
       linkValue,
       noteDraft,
@@ -275,6 +278,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
         latestValueRef.current = draft.content;
         setValue(draft.content);
         setHeadingValue(draft.heading);
+        setOutlineRowId(draft.outline_row_id ?? undefined);
         setTagValue(draft.tag_value);
         setNoteValue(draft.note_value);
         setLinkValue(draft.link_value);
@@ -352,6 +356,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       getDraftSnapshot: () => ({
         content: latestValueRef.current,
         heading: headingValue,
+        outline_row_id: outlineRowId,
         tag_value: tagValue, note_value: noteValue, link_value: linkValue,
         tag_draft: tagDraft, note_draft: noteDraft, link_draft: linkDraft,
         active_meta_picker: activeMetaPicker,
@@ -359,7 +364,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       loadTransferredDraft: (snapshot: EntryDraftSnapshot) => {
         markDraftEdited();
         latestValueRef.current = snapshot.content;
-        setValue(snapshot.content); setHeadingValue(snapshot.heading);
+        setValue(snapshot.content); setHeadingValue(snapshot.heading); setOutlineRowId(snapshot.outline_row_id ?? undefined);
         setTagValue(snapshot.tag_value); setNoteValue(snapshot.note_value);
         setLinkValue(snapshot.link_value); setTagDraft(snapshot.tag_draft);
         setNoteDraft(snapshot.note_draft); setLinkDraft(snapshot.link_draft);
@@ -369,7 +374,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       clearTransferredDraft: () => {
         markDraftEdited();
         latestValueRef.current = "";
-        setValue(""); setHeadingValue(""); setTagValue(""); setNoteValue("");
+        setValue(""); setHeadingValue(""); setOutlineRowId(undefined); setTagValue(""); setNoteValue("");
         setLinkValue(""); setTagDraft(""); setNoteDraft(""); setLinkDraft("");
         setActiveMetaPicker(null);
       },
@@ -389,11 +394,12 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
         }
         window.setTimeout(() => target?.focus(), delay);
       },
-      prefillParagraph: (headingText: string) => {
+      prefillParagraph: (headingText: string, rowId?: string) => {
         markDraftEdited();
         latestValueRef.current = "";
         setValue("");
         setHeadingValue(headingText);
+        setOutlineRowId(rowId);
         scheduleParagraphTextareaResize({ allowShrink: true });
       },
       pasteOutlineText: (text: string) => pasteOutlineRef.current(text),
@@ -533,6 +539,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       markDraftCommitted();
       setValue("");
       setHeadingValue("");
+      setOutlineRowId(undefined);
       // 補助情報は新しい項目へ勝手に持ち越さない。
       setTagValue("");
       setNoteValue("");
@@ -638,10 +645,11 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
         setValue("");
       }
       const submittedHeading = headingValue;
+      const submittedOutlineRowId = outlineRowId;
       const submittedTag = tagValue;
       const submittedNote = noteValue;
       const submittedLink = linkValue;
-      setHeadingValue(""); setTagValue(""); setNoteValue(""); setLinkValue("");
+      setHeadingValue(""); setOutlineRowId(undefined); setTagValue(""); setNoteValue(""); setLinkValue("");
       setTagDraft(""); setNoteDraft(""); setLinkDraft(""); setActiveMetaPicker(null);
       markDraftEdited();
       try {
@@ -649,6 +657,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
           if (canTransition) setFlyingCopy(null);
           await onSubmit(content, {
             heading: isParagraph ? submittedHeading.trim() : "",
+            outline_row_id: isParagraph ? submittedOutlineRowId : undefined,
             tag: lockedTag ?? normalizeEntryTag(submittedTag),
             note: submittedNote.trim(),
             link_url: normalizedLink,
@@ -685,7 +694,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
         latestValueRef.current = restored;
         setValue(restored);
         if (!hadNewText) {
-          setHeadingValue(submittedHeading); setTagValue(submittedTag);
+          setHeadingValue(submittedHeading); setOutlineRowId(submittedOutlineRowId); setTagValue(submittedTag);
           setNoteValue(submittedNote); setLinkValue(submittedLink);
         }
         markDraftEdited();
@@ -819,6 +828,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
           latestValueRef.current = "";
           setValue("");
           setHeadingValue("");
+          setOutlineRowId(undefined);
           setTagValue(""); setNoteValue(""); setLinkValue("");
           setTagDraft(""); setNoteDraft(""); setLinkDraft("");
           setActiveMetaPicker(null);
@@ -1104,9 +1114,10 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
               <div className={`entry-composer__desk-heading ${slot === "paragraph" ? "entry-composer__desk-heading--open" : ""}`}>
                 <input className="entry-composer__paragraph-title" type="text" value={headingValue}
                   ref={headingInputRef}
-                  aria-label="段落の見出し" placeholder="見出し（任意）"
+                  aria-label="段落の見出し" placeholder="見出し（任意）" readOnly={Boolean(outlineRowId)}
                   onChange={event => { markDraftEdited(); setHeadingValue(event.target.value); }}
                   onKeyDown={handleHeadingKeyDown} />
+                {outlineRowId ? <button className="paragraph-binding-control" type="button" onClick={() => { markDraftEdited(); setOutlineRowId(""); }}>紐づけ解除</button> : null}
               </div>
               <textarea {...commonProps} className="entry-composer__textarea" ref={element => {inputRef.current = element;}}
                 aria-label="書く" rows={1} onPaste={handleOutlinePaste} onBlur={() => scheduleParagraphTextareaResize({allowShrink:true})}

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ConditionalFormatProvider } from "./components/ConditionalFormat";
 import "./styles-index.css";
+import "./styles-outline-binding.css";
 import { resetBodyScrollLock } from "./lib/bodyScrollLock";
 import { closeDatabaseConnection } from "./lib/db";
 

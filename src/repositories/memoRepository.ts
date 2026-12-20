@@ -1,3 +1,4 @@
+import { getOutlineBindings, outlineHeadingText } from "../lib/outlineBinding";
 import { normalizeHeadingColor, legacyCloudWouldLoseHeadingColor } from "../lib/headingColor.js";
 import {
   type BackupPayload,
@@ -392,6 +393,7 @@ class IndexedDbMemoRepository implements MemoRepository {
         parent_id: entry.parent_id
           ? (entryIdMap.get(entry.parent_id) ?? null)
           : null,
+        outline_row_id: entry.outline_row_id ? (entryIdMap.get(entry.outline_row_id) ?? "") : entry.outline_row_id,
         // 複製して取り込んでも、「いつ書いた項目か」は元の記録を残す。
         created_at: entry.created_at,
         updated_at: entry.updated_at,
@@ -418,6 +420,11 @@ class IndexedDbMemoRepository implements MemoRepository {
       if (legacyCloudWouldLoseHeadingColor(existingEntries, sourceEntries)) {
         transaction.abort();
         throw new Error("この端末に見出し色があります。旧クラウド版で上書きすると色が失われるため中止しました。クラウド版を複製するか、SQL更新後に同期してください。");
+      }
+      if (existingEntries.some(entry => entry.deleted_at === null && entry.kind === "paragraph" && entry.outline_row_id != null)
+        && sourceEntries.every(entry => entry.outline_row_id === undefined)) {
+        transaction.abort();
+        throw new Error("旧クラウド版で上書きすると段落の紐づけが失われます。クラウド版を複製するか、SQL更新後に同期してください。");
       }
       const sourceEntryIds = new Set(sourceEntries.map((entry) => entry.id));
 
@@ -946,6 +953,13 @@ class IndexedDbMemoRepository implements MemoRepository {
 
     const existingEntries = await this.getEntriesForMemo(entryStore, input.memo_id);
     const parentId = input.parent_id ?? null;
+    const linkedRow = input.kind === "paragraph" && input.outline_row_id
+      ? existingEntries.find(row => row.id === input.outline_row_id && row.kind === "sentence" && row.deleted_at === null)
+      : undefined;
+    if (input.kind === "paragraph" && input.outline_row_id && !linkedRow) {
+      transaction.abort();
+      throw new Error("紐づけ先のアウトラインが見つかりません。解除するか選び直してください。");
+    }
 
     if (parentId !== null) {
       const parent = existingEntries.find(
@@ -997,7 +1011,8 @@ class IndexedDbMemoRepository implements MemoRepository {
       kind: input.kind,
       parent_id: parentId,
       content,
-      heading: input.kind === "paragraph" ? input.heading?.trim() ?? "" : "",
+      heading: input.kind === "paragraph" ? linkedRow ? outlineHeadingText(linkedRow.content) : input.heading?.trim() ?? "" : "",
+      outline_row_id: input.kind === "paragraph" ? input.outline_row_id : undefined,
       heading_color: input.kind === "paragraph" && input.heading_color !== undefined ? normalizeHeadingColor(input.heading_color) : undefined,
       tag: normalizeEntryTag(input.tag),
       note: input.note?.trim() ?? "",
@@ -1055,7 +1070,8 @@ class IndexedDbMemoRepository implements MemoRepository {
     try {
       const memo = await requestToPromise(memoStore.get(memoId) as IDBRequest<MemoRow | undefined>);
       if (!memo || memo.deleted_at !== null) throw new Error("貼り付け先のメモが見つかりません。");
-      const entries = (await this.getEntriesForMemo(entryStore, memoId)).filter(row => row.deleted_at === null && row.kind === "sentence");
+      const allEntries = await this.getEntriesForMemo(entryStore, memoId);
+      const entries = allEntries.filter(row => row.deleted_at === null && row.kind === "sentence");
       const byId = new Map(entries.map(row => [row.id, row]));
       if (parentId !== null && !byId.has(parentId)) throw new Error("貼り付け先の親項目が見つかりません。");
       const target = options.targetId ? byId.get(options.targetId) : undefined;
@@ -1077,8 +1093,10 @@ class IndexedDbMemoRepository implements MemoRepository {
       let first = 0;
       if (target) {
         result.edited = { id: target.id, before: target.content, after: items[0].content.trim() };
-        if (result.edited.before !== result.edited.after)
+        if (result.edited.before !== result.edited.after) {
           entryStore.put({ ...target, content: result.edited.after, updated_at: stamp } satisfies EntryRow);
+          this.syncLinkedHeadings(entryStore, allEntries, target.id, result.edited.after, stamp);
+        }
         createdAtDepth[0] = target.id;
         // targetの直後に後続のルート行を入れる。呼び出しのindexは無視する。
         rootIndex = getSiblings(parentId).findIndex(row => row.id === target.id) + 1;
@@ -1155,8 +1173,10 @@ class IndexedDbMemoRepository implements MemoRepository {
         const current = byId.get(row.id)!;
         store.put({ ...current, deleted_at: stamp, updated_at: stamp } satisfies EntryRow);
       });
-      if (edited && batch.edited && batch.edited.before !== batch.edited.after)
+      if (edited && batch.edited && batch.edited.before !== batch.edited.after) {
         store.put({ ...edited, content: batch.edited.before, updated_at: stamp } satisfies EntryRow);
+        this.syncLinkedHeadings(store, entries, edited.id, batch.edited.before, stamp);
+      }
       memos.put({...memo,updated_at:stamp} satisfies MemoRow);
       await this.markMemoChangedWithinTransaction(sync,batch.memo_id,stamp);
       await transactionToPromise(tx);
@@ -1189,6 +1209,7 @@ class IndexedDbMemoRepository implements MemoRepository {
       updated.forEach(row=>store.put(row satisfies EntryRow));
       if(edited && batch.edited && batch.edited.before!==batch.edited.after)
         store.put({...edited,content:batch.edited.after,updated_at:stamp} satisfies EntryRow);
+      if (edited && batch.edited && batch.edited.before !== batch.edited.after) this.syncLinkedHeadings(store, entries, edited.id, batch.edited.after, stamp);
       memos.put({...memo,updated_at:stamp} satisfies MemoRow);
       await this.markMemoChangedWithinTransaction(sync,batch.memo_id,stamp);
       await transactionToPromise(tx);
@@ -1309,6 +1330,17 @@ class IndexedDbMemoRepository implements MemoRepository {
     await transactionToPromise(tx);
   }
 
+  private syncLinkedHeadings(store: IDBObjectStore, entries: EntryRow[], rowId: string, content: string, timestamp: string): EntryRow[] {
+    const paragraphs = getOutlineBindings(entries).paragraphsByRowId.get(rowId) ?? [];
+    for (const paragraph of paragraphs) {
+      // 空行に変更された旧一致リンクは従来どおり触らない。
+      if (!paragraph.outline_row_id && !content) continue;
+      const heading = paragraph.outline_row_id ? outlineHeadingText(content) : content;
+      store.put({ ...paragraph, heading, updated_at: timestamp } satisfies EntryRow);
+    }
+    return paragraphs.filter(paragraph => Boolean(paragraph.outline_row_id || content));
+  }
+
   async updateEntry(entryId: string, patch: EntryUpdate): Promise<EntryRow> {
     const db = await getDatabase();
 
@@ -1323,11 +1355,24 @@ class IndexedDbMemoRepository implements MemoRepository {
 
     const current = await this.requireActiveEntry(entryStore, entryId, transaction);
     const content = patch.content === undefined ? current.content : patch.content.trim();
-    const heading = patch.heading === undefined
+    let heading = patch.heading === undefined
       ? current.heading
       : current.kind === "paragraph"
         ? patch.heading.trim()
         : "";
+    let outlineRowId = current.kind === "paragraph"
+      ? patch.outline_row_id === undefined ? current.outline_row_id : patch.outline_row_id
+      : undefined;
+    if (current.kind === "paragraph" && outlineRowId) {
+      const linked = (await this.getEntriesForMemo(entryStore, current.memo_id))
+        .find(row => row.id === outlineRowId && row.kind === "sentence" && row.deleted_at === null);
+      if (!linked && patch.outline_row_id !== undefined) {
+        transaction.abort();
+        throw new Error("紐づけ先のアウトラインが見つかりません。");
+      }
+      if (linked) heading = outlineHeadingText(linked.content);
+      else if (patch.heading !== undefined) outlineRowId = "";
+    }
     const tag = patch.tag === undefined ? current.tag : normalizeEntryTag(patch.tag);
     const note = patch.note === undefined ? current.note : patch.note.trim();
     const linkUrl =
@@ -1355,6 +1400,7 @@ class IndexedDbMemoRepository implements MemoRepository {
       ...patch,
       content,
       heading,
+      outline_row_id: outlineRowId,
       heading_color: current.kind !== "paragraph" ? undefined : patch.heading_color === undefined ? current.heading_color : normalizeHeadingColor(patch.heading_color),
       tag,
       note,
@@ -1366,30 +1412,10 @@ class IndexedDbMemoRepository implements MemoRepository {
 
     entryStore.put(next);
 
-    // アウトラインの文を直したときは、結ばれた段落の見出しも同じ文へ直す(結び目を切らない)。
-    // 直す前と同じ文の行がほかにあるときは、どちらと結ばれていたか分からないので触らない。
-    if (current.kind === "sentence" && content && content !== current.content) {
-      const previousText = current.content.trim();
-      const memoEntries = await this.getEntriesForMemo(entryStore, current.memo_id);
-      const otherRowsWithSameText = memoEntries.filter(
-        (entry) =>
-          entry.deleted_at === null &&
-          entry.kind === "sentence" &&
-          entry.id !== current.id &&
-          entry.content.trim() === previousText,
-      );
-      if (previousText && otherRowsWithSameText.length === 0) {
-        memoEntries
-          .filter(
-            (entry) =>
-              entry.deleted_at === null &&
-              entry.kind === "paragraph" &&
-              entry.heading.trim() === previousText,
-          )
-          .forEach((paragraph) =>
-            entryStore.put({ ...paragraph, heading: content, updated_at: timestamp } satisfies EntryRow),
-          );
-      }
+    // IDリンクは同名の行があっても維持。従来の一意の見出し一致も引き継ぐ。
+    if (current.kind === "sentence" && content !== current.content) {
+      const entries = await this.getEntriesForMemo(entryStore, current.memo_id);
+      this.syncLinkedHeadings(entryStore, entries.map(row => row.id === current.id ? current : row), current.id, content, timestamp);
     }
 
     await this.touchMemoWithinTransaction(memoStore, current.memo_id, timestamp);
@@ -1577,22 +1603,16 @@ class IndexedDbMemoRepository implements MemoRepository {
     if (active.some(row => row.parent_id === nextId) ||
         next.heading.trim() || next.tag?.trim() || next.note.trim() ||
         next.link_url.trim() || next.satisfaction > 0 || next.is_completed ||
-        (next.content.trim().length > 0 && active.some(row =>
-          row.kind === "paragraph" && row.heading.trim() === next.content.trim())))
+        (getOutlineBindings(active).paragraphsByRowId.get(next.id)?.length ?? 0) > 0 ||
+        (next.content.trim().length > 0 && active.some(row => row.kind === "paragraph" && row.outline_row_id == null && row.heading.trim() === next.content.trim())))
       return fail("次の行には子項目や付属情報があります。安全のため結合しません。");
 
     const before = currentDraft.trim();
     const after = (currentDraft + next.content).trim();
     const at = nowIso();
-    const originalText = current.content.trim();
-    const hasDuplicate = active.some(row => row.id !== current.id &&
-      row.kind === "sentence" && row.content.trim() === originalText);
-    const paragraphs = originalText && !hasDuplicate && originalText !== after
-      ? active.filter(row => row.kind === "paragraph" && row.heading.trim() === originalText)
-      : [];
+    const paragraphs = this.syncLinkedHeadings(store, active, current.id, after, at);
     store.put({ ...current, content: after, updated_at: at } satisfies EntryRow);
     store.put({ ...next, deleted_at: at, updated_at: at } satisfies EntryRow);
-    paragraphs.forEach(row => store.put({ ...row, heading: after, updated_at: at } satisfies EntryRow));
     await this.touchMemoWithinTransaction(memos, current.memo_id, at);
     await this.markMemoChangedWithinTransaction(sync, current.memo_id, at);
     await transactionToPromise(tx);
@@ -1621,14 +1641,14 @@ class IndexedDbMemoRepository implements MemoRepository {
     const paragraphs: EntryRow[] = [];
     for (const id of join.updated_paragraph_ids) {
       const paragraph = await this.requireActiveEntry(store, id, tx);
-      if (paragraph.memo_id !== join.memo_id || paragraph.kind !== "paragraph" || paragraph.heading !== join.after)
+      if (paragraph.memo_id !== join.memo_id || paragraph.kind !== "paragraph" || paragraph.heading !== (paragraph.outline_row_id ? outlineHeadingText(join.after) : join.after) || (paragraph.outline_row_id != null && paragraph.outline_row_id !== current.id))
         return fail("関連する段落が変更されているため、Undoできません。");
       paragraphs.push(paragraph);
     }
     const at = nowIso();
     store.put({ ...current, content: join.before, updated_at: at } satisfies EntryRow);
     store.put({ ...next, deleted_at: null, updated_at: at } satisfies EntryRow);
-    paragraphs.forEach(row => store.put({ ...row, heading: join.before, updated_at: at } satisfies EntryRow));
+    paragraphs.forEach(row => store.put({ ...row, heading: row.outline_row_id ? outlineHeadingText(join.before) : join.before, updated_at: at } satisfies EntryRow));
     await this.touchMemoWithinTransaction(memos, join.memo_id, at);
     await this.markMemoChangedWithinTransaction(sync, join.memo_id, at);
     await transactionToPromise(tx);
@@ -1994,6 +2014,7 @@ class IndexedDbMemoRepository implements MemoRepository {
       kind: targetKind,
       parent_id: null,
       heading: targetKind === "paragraph" ? current.heading : "",
+      outline_row_id: undefined,
       heading_color: targetKind === "paragraph" ? current.heading_color : undefined,
       updated_at: timestamp,
     };

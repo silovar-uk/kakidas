@@ -27,6 +27,7 @@ create table if not exists public.entries (
   content text not null,
   -- 段落だけが持つ任意の小見出し。空文字なら表示しない。
   heading text not null default '',
+  outline_row_id text,
   heading_color text check (heading_color in ('red','orange','ochre','green','blue','purple')),
   -- 項目に付けるタグは0または1つ。タグ表示の折りたたみグループに使う。
   tag text,
@@ -79,6 +80,8 @@ alter table public.entries
   add column if not exists heading text not null default '';
 
 -- 任意の見出し色。標準はNULL。
+-- NULL=従来の見出し一致、空文字=明示解除、ID=明示リンク（削除時の復元のため参照IDを保持）。
+alter table public.entries add column if not exists outline_row_id text;
 alter table public.entries add column if not exists heading_color text
   check (heading_color in ('red','orange','ochre','green','blue','purple'));
 

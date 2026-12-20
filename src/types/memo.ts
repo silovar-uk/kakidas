@@ -103,6 +103,8 @@ export type EntryRow = {
   content: string;
   /** 段落だけが持つ任意の小見出し。空文字なら表示しない。 */
   heading: string;
+  /** 段落の紐づけ。ID=明示的なリンク、空文字=解除、null/未定義=従来の見出し一致。 */
+  outline_row_id?: string | null;
   /** 見出しだけの色。旧データでは未定義、標準色はnull。 */
   heading_color?: HeadingColor;
   /** 項目に付ける自由入力のタグ。タグは0または1つだけ。 */
@@ -152,6 +154,7 @@ export type EntryInsert = {
   parent_id?: string | null;
   content: string;
   heading?: string;
+  outline_row_id?: string | null;
   heading_color?: HeadingColor;
   tag?: string | null;
   note?: string;
@@ -168,12 +171,12 @@ export type EntryInsert = {
  * 新規項目の入力欄で任意指定できる補助情報。
  * 本文・親子関係・並び位置とは分け、入力UIからRepositoryへそのまま渡す。
  */
-export type EntryCreateMetadata = Pick<EntryInsert, "heading" | "tag" | "note" | "link_url">;
+export type EntryCreateMetadata = Pick<EntryInsert, "heading" | "tag" | "note" | "link_url" | "outline_row_id">;
 
 export type EntryUpdate = Partial<
   Pick<
     EntryRow,
-    "content" | "heading" | "heading_color" | "tag" | "note" | "link_url" | "satisfaction" | "is_completed" | "sort_order" | "updated_at" | "deleted_at" | "user_id"
+    "content" | "heading" | "outline_row_id" | "heading_color" | "tag" | "note" | "link_url" | "satisfaction" | "is_completed" | "sort_order" | "updated_at" | "deleted_at" | "user_id"
   >
 >;
 
@@ -519,6 +522,7 @@ export function normalizeEntryRow(entry: LegacyEntryRow): EntryRow {
     ...entry,
     parent_id: entry.parent_id ?? null,
     heading: typeof entry.heading === "string" ? entry.heading.trim() : "",
+    outline_row_id: entry.kind === "paragraph" && typeof entry.outline_row_id === "string" ? entry.outline_row_id : entry.outline_row_id === null ? null : undefined,
     heading_color: entry.heading_color === undefined ? undefined : entry.kind === "paragraph" ? normalizeHeadingColor(entry.heading_color) : null,
     tag: normalizeEntryTag(entry.tag),
     note: typeof entry.note === "string" ? entry.note : "",

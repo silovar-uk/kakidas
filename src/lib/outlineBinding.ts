@@ -1,32 +1,36 @@
 import type { EntryRow } from "../types/memo";
+import { splitOutlineHeading, stripOutlineEmphasis } from "./outlineEmphasis.js";
 
-/**
- * 段落の見出しが、アウトラインの1行と同じ文なら「結ばれている」とみなす。
- * データは変えず、見出しの一致から毎回求める。前後の空白だけを除いて完全に一致させ、
- * 大文字小文字・全角半角は寄せない(結び目が勝手に増えるのを防ぐ)。
- * 同じ文の行が2つ以上あるときは、どちらとも結ばない。
- */
+/** 見出しに使う表示文。アウトライン内のMarkdown記号は表示に出さない。 */
+export function outlineHeadingText(content: string): string {
+  const { heading, rest } = splitOutlineHeading(content);
+  return stripOutlineEmphasis(heading + rest).trim();
+}
+
+/** 明示IDを最優先。旧レコードだけ、同じメモで一意の見出し一致を維持する。 */
 export function getOutlineBindings(entries: EntryRow[]) {
-  const live = entries.filter((entry) => entry.deleted_at === null);
+  const live = entries.filter(entry => entry.deleted_at === null);
+  const rowById = new Map<string, EntryRow>();
   const rowByText = new Map<string, EntryRow | null>();
-
+  const keyOf = (memoId: string, text: string) => JSON.stringify([memoId,text.trim()]);
   for (const entry of live) {
     if (entry.kind !== "sentence") continue;
-    const key = entry.content.trim();
+    rowById.set(entry.id, entry);
+    const key = keyOf(entry.memo_id,entry.content);
     rowByText.set(key, rowByText.has(key) ? null : entry);
   }
-
   const rowByParagraphId = new Map<string, EntryRow>();
   const paragraphsByRowId = new Map<string, EntryRow[]>();
-
   for (const paragraph of live) {
-    if (paragraph.kind !== "paragraph" || !paragraph.heading.trim()) continue;
-    const row = rowByText.get(paragraph.heading.trim());
-    if (!row) continue;
-    rowByParagraphId.set(paragraph.id, row);
-    paragraphsByRowId.set(row.id, [...(paragraphsByRowId.get(row.id) ?? []), paragraph]);
+    if (paragraph.kind !== "paragraph") continue;
+    // 空文字は明示的な解除。削除済み/異メモのIDを文章一致で別の行へ結び直さない。
+    const row = paragraph.outline_row_id != null
+      ? rowById.get(paragraph.outline_row_id)
+      : paragraph.heading.trim() ? rowByText.get(keyOf(paragraph.memo_id,paragraph.heading)) : null;
+    if (!row || row.memo_id !== paragraph.memo_id) continue;
+    rowByParagraphId.set(paragraph.id,row);
+    paragraphsByRowId.set(row.id,[...(paragraphsByRowId.get(row.id) ?? []),paragraph]);
   }
-
   return { rowByParagraphId, paragraphsByRowId };
 }
 

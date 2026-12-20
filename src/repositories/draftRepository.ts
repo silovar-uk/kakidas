@@ -19,6 +19,7 @@ export type EntryDraftMetaPicker = "note" | "link" | "tag" | null;
 export type EntryDraftSnapshot = {
   content: string;
   heading: string;
+  outline_row_id?: string | null;
   tag_value: string;
   note_value: string;
   link_value: string;

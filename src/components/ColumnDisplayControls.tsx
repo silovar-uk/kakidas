@@ -42,14 +42,16 @@ type Props = {
   kind: "sentence" | "paragraph";
   spacing: number; fontSize: number;
   onSpacing: (value:number) => void; onFontSize: (value:number) => void;
+  outlineLinkedView?: boolean; onToggleOutlineLinkedView?: () => void;
 };
 
-export function ColumnDisplayControls({ kind, spacing, fontSize, onSpacing, onFontSize }: Props) {
+export function ColumnDisplayControls({ kind, spacing, fontSize, onSpacing, onFontSize, outlineLinkedView, onToggleOutlineLinkedView }: Props) {
   const name = kind === "sentence" ? "アウトライン" : "段落";
   return <div className="column-display-controls" role="group" aria-label={`${name}の表示調整`}>
     <NumberControl label="絞り" accessibleLabel={`${name}の絞り（px）`}
       value={spacing} min={SPACING_MIN} max={SPACING_MAX} onChange={onSpacing} />
     <NumberControl label="文字サイズ" accessibleLabel={`${name}の文字サイズ（px）`}
       value={fontSize} min={FONT_MIN} max={FONT_MAX} onChange={onFontSize} />
+    {onToggleOutlineLinkedView ? <button className="paragraph-linked-view-toggle" type="button" aria-pressed={Boolean(outlineLinkedView)} onClick={onToggleOutlineLinkedView}>構成連動</button> : null}
   </div>;
 }

@@ -7,7 +7,7 @@ import type { OutlineCompletionChange } from "../lib/outlineCompletion.js";
 import type { OutlineCopyMode } from "../lib/outlineCopy.js";
 import { EntryInspector, type EntryActions, type RowMove, type RowMoveState } from "./EntryInspector";
 import { EntryMetaCard, type EntryMetaKind } from "./EntryMetaCard";
-import type { OutlineBindings } from "../lib/outlineBinding";
+import { outlineHeadingText, type OutlineBindings } from "../lib/outlineBinding";
 import { fetchReferenceTitle } from "../lib/referenceTitle";
 import { MoreIcon, CopyIcon } from "./icons";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
@@ -126,6 +126,10 @@ type EntryColumnProps = {
   onGrowRow?: (rowId: string) => void;
   /** 段落の「↖ 2.2」。結ばれた行へ飛ぶ。 */
   onJumpToRow?: (rowId: string) => void;
+  onLinkParagraph?: (paragraphId: string) => void;
+  onCreateLinkedParagraph?: (rowId: string) => void;
+  outlineLinkedView?: boolean;
+  onToggleOutlineLinkedView?: () => void;
   /** 参考URLの「アウトラインに引く」。 */
   onPullToOutline?: (entryId: string) => void;
   /** 参考URLごとの、アウトラインで引用している行。 */
@@ -248,6 +252,10 @@ export function EntryColumn({
   lensIds,
   onGrowRow,
   onJumpToRow,
+  onLinkParagraph,
+  onCreateLinkedParagraph,
+  outlineLinkedView = false,
+  onToggleOutlineLinkedView,
   onPullToOutline,
   citationRowIds,
   onJumpToCitation,
@@ -874,6 +882,7 @@ export function EntryColumn({
     entry: EntryTreeNode,
     tagPresentation: EntryTagPresentation = "meta",
     displayNumber = getEntryDisplayNumber(entry),
+    inOutlineGroup = false,
   ) => {
     const index = primaryEntries.findIndex((item) => item.id === entry.id);
     return (
@@ -886,11 +895,13 @@ export function EntryColumn({
         isLens={lensIds?.has(entry.id)}
         boundRow={boundRowOf(entry)}
         onJumpToRow={onJumpToRow}
+        onLinkParagraph={kind === "paragraph" ? onLinkParagraph : undefined}
+        inOutlineGroup={inOutlineGroup}
         onPull={kind === "word" ? onPullToOutline : undefined}
         citationCount={citationRowIds?.get(entry.id)?.length ?? 0}
         onJumpToCitation={onJumpToCitation}
         // 閲覧・原文切替・編集では新段落の挿入先を変更しない。
-        onMove={kind === "paragraph" && manualOrder ? moveParagraph : undefined}
+        onMove={kind === "paragraph" && manualOrder && !outlineLinkedView ? moveParagraph : undefined}
         canMoveUp={index > 0}
         canMoveDown={index >= 0 && index < primaryEntries.length - 1}
         onOpenDetails={openDetails}
@@ -948,6 +959,44 @@ export function EntryColumn({
     const nodes = openEntries.map((entry) => renderEntry(entry));
     nodes.splice(at, 0, <div key="desk-slot" className="entry-list__desk-slot">{deskNode}</div>);
     return nodes;
+  };
+
+  const renderLinkedParagraphs = () => {
+    const byRow = new Map<string, EntryTreeNode[]>();
+    const independent: EntryTreeNode[] = [];
+    for (const paragraph of primaryEntries) {
+      const rowId = bindings?.rowByParagraphId.get(paragraph.id)?.id;
+      if (rowId) byRow.set(rowId,[...(byRow.get(rowId) ?? []),paragraph]);
+      else independent.push(paragraph);
+    }
+    const rows = (allOutlineEntries ?? []).filter(row => row.content.trim() || byRow.has(row.id));
+    const valid = new Set(rows.map(row => row.id));
+    for (const [id, paragraphs] of byRow) if (!valid.has(id)) independent.push(...paragraphs);
+    return <>
+      <div key="desk-slot" className="entry-list__desk-slot">{deskNode}</div>
+      <div className="paragraph-linked-outline" aria-label="アウトライン順の原稿">
+        {rows.map(row => {
+          const paragraphs = byRow.get(row.id) ?? [];
+          return <section className="paragraph-linked-section" key={row.id} data-linked-outline-id={row.id}
+            data-linked-depth={Math.min(row.depth, 4)} data-has-paragraphs={paragraphs.length > 0}>
+            <div className="paragraph-linked-section__heading">
+              <button type="button" className="paragraph-linked-section__title" title="対応するアウトラインへ" onClick={() => onJumpToRow?.(row.id)}>
+                <span className="paragraph-linked-section__number">{row.outline_number || "•"}</span>
+                <span>{outlineHeadingText(row.content) || "（空行）"}</span>
+              </button>
+              <button type="button" className="paragraph-linked-section__add" title="この行に紐づく段落を書く"
+                aria-label={`${outlineHeadingText(row.content) || "空行"}に段落を追加`} disabled={disabled || !row.content.trim()} onClick={() => onCreateLinkedParagraph?.(row.id)}>{paragraphs.length ? `＋ ${paragraphs.length}件` : "＋ 本文"}</button>
+            </div>
+            {paragraphs.map(entry => renderEntry(entry,"meta",getEntryDisplayNumber(entry),true))}
+          </section>;
+        })}
+        {(independent.length > 0 || rows.length === 0) ? <section className="paragraph-linked-section paragraph-linked-section--independent" aria-label="独立した段落">
+          <div className="paragraph-linked-section__heading"><span className="paragraph-linked-section__title">独立した段落 <small>{independent.length}件</small></span></div>
+          {independent.map(entry => renderEntry(entry))}
+          {independent.length === 0 ? <p className="entry-list__empty">段落だけでも書き始められます。</p> : null}
+        </section> : null}
+      </div>
+    </>;
   };
 
   const toggleTagGroup = (stateKey: string, defaultExpanded: boolean) => {
@@ -1050,6 +1099,7 @@ export function EntryColumn({
   };
 
   const changeDisplayMode = (nextMode: EntryListDisplayMode) => {
+    if (outlineLinkedView && nextMode === "tag_grouped") onToggleOutlineLinkedView?.();
     setDisplayMode(nextMode);
     writeEntryListDisplayMode(kind, nextMode);
   };
@@ -1278,7 +1328,7 @@ export function EntryColumn({
       }`}
       aria-labelledby={`${kind}-heading`}
       data-cf-memo={kind==="word"?undefined:memoId}
-      data-display-mode={displayMode}
+      data-display-mode={outlineLinkedView ? "outline_linked" : displayMode}
       data-order-locked={isTagOrderLocked}
       data-display-controls={kind !== "word" && displayFontSize !== undefined ? "true" : undefined}
     >
@@ -1347,7 +1397,7 @@ export function EntryColumn({
               {kind === "sentence" ? <button role="menuitemcheckbox" aria-checked={showCompletedOutline} onClick={() => {onToggleShowCompletedOutline?.();setIsHeaderMenuOpen(false)}}>完了済みを表示</button> : null}
               {kind === "sentence" && onOutlineSpacing ? <button role="menuitemcheckbox" aria-checked={outlineDense} onClick={() => {onOutlineSpacing(outlineDense ? outlineDenseValue + 3 : outlineDenseValue);setIsHeaderMenuOpen(false)}}>高密度で表示</button> : null}
               {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing ? <ParagraphSpacingMenu value={paragraphSpacing} onChange={value=>{onParagraphSpacing(value);setIsHeaderMenuOpen(false);window.requestAnimationFrame(()=>headerMenuRef.current?.querySelector("button")?.focus({preventScroll:true}))}}/> : null}
-              <button role="menuitemcheckbox" aria-checked={isTagGrouped} onClick={() => {changeDisplayMode(isTagGrouped ? "plain" : "tag_grouped");setIsHeaderMenuOpen(false)}}>タグでまとめる</button>
+              <button role="menuitemcheckbox" aria-checked={isTagGrouped && !outlineLinkedView} onClick={() => {changeDisplayMode(isTagGrouped && !outlineLinkedView ? "plain" : "tag_grouped");setIsHeaderMenuOpen(false)}}>タグでまとめる</button>
               {isTagGrouped ? <button role="menuitemcheckbox" aria-checked={isTagOrderLocked} onClick={() => {toggleTagOrderLock();setIsHeaderMenuOpen(false)}}>順番固定</button> : null}
               {kind === "sentence" ? (
                 <>
@@ -1371,7 +1421,7 @@ export function EntryColumn({
       </div>
 
       {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
-        <ColumnDisplayControls kind="paragraph" spacing={paragraphSpacing} fontSize={displayFontSize} onSpacing={onParagraphSpacing} onFontSize={onDisplayFontSize}/>
+        <ColumnDisplayControls kind="paragraph" spacing={paragraphSpacing} fontSize={displayFontSize} onSpacing={onParagraphSpacing} onFontSize={onDisplayFontSize} outlineLinkedView={outlineLinkedView} onToggleOutlineLinkedView={onToggleOutlineLinkedView}/>
       ) : kind === "sentence" && outlineSpacing !== undefined && onOutlineSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
         <ColumnDisplayControls kind="sentence" spacing={outlineSpacing} fontSize={displayFontSize} onSpacing={onOutlineSpacing} onFontSize={onDisplayFontSize}/>
       ) : null}
@@ -1465,7 +1515,7 @@ export function EntryColumn({
                 {routeToWord ? <p className="entry-list__route-note">ここに入ります(題名はあとから届きます)</p> : null}
               </div>
             ) : null}
-            {primaryEntries.length === 0 ? (
+            {kind === "paragraph" && outlineLinkedView ? renderLinkedParagraphs() : primaryEntries.length === 0 ? (
               <>
                 {kind === "paragraph" ? <div className="entry-list__desk-slot">{deskNode}</div> : null}
                 <p className="entry-list__empty">

@@ -59,6 +59,8 @@ type EntryItemProps = {
   /** 段落: 見出しが同じ文のアウトラインの行(結び目)。「↖ 2.2」で行へ飛ぶ。 */
   boundRow?: { id: string; content: string; number: string } | null;
   onJumpToRow?: (rowId: string) => void;
+  onLinkParagraph?: (paragraphId: string) => void;
+  inOutlineGroup?: boolean;
   /** 参考URL: 「アウトラインに引く」と、アウトラインで引用されている行の数。 */
   onPull?: (entryId: string) => void;
   citationCount?: number;
@@ -92,6 +94,8 @@ export function EntryItem({
   isLens = false,
   boundRow = null,
   onJumpToRow,
+  onLinkParagraph,
+  inOutlineGroup = false,
   onPull,
   citationCount = 0,
   onJumpToCitation,
@@ -297,8 +301,10 @@ export function EntryItem({
     setEditMode("content");
   };
 
+  const headingSynced = Boolean(entry.outline_row_id && boundRow);
   const beginHeadingEdit = () => {
     if (disabled || !isParagraph) return;
+    if (headingSynced && boundRow) { onJumpToRow?.(boundRow.id); return; }
     if (openMobileParagraphEditor("heading")) return;
     setValue(entry.content);
     setHeadingValue(entry.heading);
@@ -366,7 +372,7 @@ export function EntryItem({
     const patch: EntryUpdate = {};
 
     if (nextContent !== entry.content) patch.content = nextContent;
-    if (nextHeading !== entry.heading) patch.heading = nextHeading;
+    if (!headingSynced && nextHeading !== entry.heading) patch.heading = nextHeading;
     if (nextNote !== entry.note) patch.note = nextNote;
     if (nextLinkUrl !== entry.link_url) patch.link_url = nextLinkUrl;
 
@@ -559,7 +565,9 @@ export function EntryItem({
                     <input
                       style={{color:headingColorHex(entry.heading_color)}}
                       className="entry-item__paragraph-heading-input"
-                      value={headingValue}
+                      value={headingSynced ? entry.heading : headingValue}
+                      readOnly={headingSynced}
+                      title={headingSynced ? "見出しはアウトライン側で編集します" : undefined}
                       disabled={disabled || isSaving}
                       onChange={(event) => setHeadingValue(event.target.value)}
                       placeholder="段落タイトル（任意）"
@@ -812,7 +820,7 @@ export function EntryItem({
           ) : null}
 
           {isParagraph && entry.heading ? (
-            <div className="entry-item__heading-row">
+            <div className={`entry-item__heading-row${inOutlineGroup ? " entry-item__heading-row--in-outline-group" : ""}`}>
               {boundRow ? (
                 <button
                   type="button"
@@ -829,7 +837,7 @@ export function EntryItem({
                 className="entry-item__heading entry-item__heading--click cf-paragraph-target"
                 data-cf={formatFlags(headingFormat)} style={headingStyle}
                 onClick={disabled ? undefined : event => { if(!hasFormatTextSelection(event.currentTarget)) beginHeadingEdit(); }}
-                title="見出しを編集"
+                title={headingSynced ? "アウトライン側で見出しを編集" : "見出しを編集"}
               >
                 {entry.heading}
               </h3>
@@ -906,6 +914,9 @@ export function EntryItem({
                 <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
               </div>
               <div data-entry-actions="" className="paragraph-markdown-card__actions" style={{ flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
+                  aria-label={boundRow ? "段落の紐づけを変更" : "アウトラインに紐づける"} title={boundRow ? "紐づけ先を変更・解除" : "アウトラインに紐づける"}
+                  disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon />{boundRow ? "紐づけ済" : "紐づけ"}</button> : null}
                 <button type="button" className="paragraph-markdown__action" onClick={beginContentEdit} disabled={disabled}>編集</button>
                 <button type="button" className="paragraph-markdown__action" aria-pressed={paragraphRaw} onClick={() => setParagraphRaw(v => !v)}>
                   {paragraphRaw ? "整形表示" : "原文"}
@@ -1042,6 +1053,7 @@ export function EntryItem({
         showEntryNumbers={showEntryNumbers}
         displayNumber={visibleNumber}
         initialFocus={mobileParagraphEditorFocus ?? "content"}
+        headingSynced={headingSynced}
         disabled={disabled || isSaving}
         onClose={() => setMobileParagraphEditorFocus(null)}
         onSave={async (_entryId, patch) => {
