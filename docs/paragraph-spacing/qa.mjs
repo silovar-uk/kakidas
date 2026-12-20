@@ -18,7 +18,7 @@ try {
     await selectKind(page,"paragraph");
     const desk = column.getByRole("textbox",{name:"書く",exact:true}).first();
     await desk.fill(source);
-    await desk.press("Enter");
+    await desk.press("Control+Enter");
     await column.locator(".entry-item .paragraph-markdown-card__body").filter({hasText:source.split("\n")[0]}).waitFor();
   }
   const cards = column.locator(".entry-item:not(.entry-item--editing)");
