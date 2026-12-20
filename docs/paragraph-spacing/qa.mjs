@@ -169,7 +169,13 @@ try {
     await card.getByRole("button",{name:"段落の紐づけを変更",exact:true}).waitFor();
   };
   await attach(first); await attach(second);
-  assert.equal(await target.locator("button.outline__mark--para, .outline__grow-action").count(),0);
+  assert.equal(await target.getAttribute("data-paragraph-linked"),"true");
+  assert.equal(await target.locator(".outline__mark--para, .outline__grow-action").count(),0);
+  for (const name of ["段落の紐づけを変更","編集","原文"]) {
+    const action=first.getByRole("button",{name,exact:true});
+    assert.equal(await action.textContent(),"");
+    assert.equal(await action.locator("svg").count(),1);
+  }
   assert.equal(await first.locator("button.entry-item__bind").count(),0);
   await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
   const group=column.locator(`[data-linked-outline-id="${rowId}"]`);

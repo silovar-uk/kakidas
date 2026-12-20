@@ -1833,6 +1833,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     return <div key={row.id} className={`outline__item-wrap ${startsGroup ? "outline__item-wrap--group-start" : ""}`}>
       <div
         data-outline-id={row.id}
+        data-paragraph-linked={isBound || undefined}
         data-outline-parent-id={row.parent_id ?? ""}
         data-outline-sort-order={row.sort_order}
         data-entry-id={row.id}
@@ -1852,15 +1853,15 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         {row.has_children ? (
           <button type="button" tabIndex={-1}
             className={`outline__marker outline__marker--toggle ${numbered ? (row.outline_number ? "outline__marker--number" : "outline__marker--empty-toggle") : "outline__marker--bullet"} ${previewedBlank ? "outline__marker--preview" : ""}`}
-            aria-label={`「${stripOutlineEmphasis(row.content).slice(0, 24) || "空行"}」の子項目を${collapsed.has(row.id) ? "展開" : "折りたたむ"}`}
+            aria-label={`${isBound ? "段落に紐づけ済み、" : ""}「${stripOutlineEmphasis(row.content).slice(0, 24) || "空行"}」の子項目を${collapsed.has(row.id) ? "展開" : "折りたたむ"}`}
             aria-expanded={!collapsed.has(row.id)}
             title={`${numbered ? (row.outline_number ? `${row.outline_number}：` : "") : "•："}${collapsed.has(row.id) ? "子階層を展開（Ctrl+Alt+↓）" : "子階層を折りたたむ（Ctrl+Alt+↑）"}`}
             onClick={() => toggleCollapsed(row.id)}
           >{markerLabel}</button>
         ) : (
           <span className={`outline__marker ${numbered ? "outline__marker--number" : "outline__marker--bullet"} ${previewedBlank ? "outline__marker--preview" : ""}`}
-            aria-hidden="true" title={numbered ? row.outline_number : undefined}>
-            {markerLabel}
+            aria-hidden={!isBound} role={isBound ? "img" : undefined} aria-label={isBound ? "段落に紐づけ済み" : undefined} title={numbered ? row.outline_number : undefined}>
+            {markerLabel || (isBound ? "•" : "")}
           </span>
         )}
         {editingId === row.id ? <textarea ref={editorRef} className="outline__edit" rows={1} value={editingValue} data-kakidas-time-input=""
@@ -1878,7 +1879,6 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
             }}
             onDoubleClick={event => { if (!hasFormatTextSelection(event.currentTarget)) startEdit(row); }} title="クリックして編集"><OutlineFormattedText source={row.content} /></span>}
         <span className="outline__marks">
-          {isBound ? <span className="outline__mark outline__mark--para" title="紐づいている段落">段落 {paragraphsByRowId?.get(row.id)?.length}件</span> : null}
           {row.has_children && collapsed.has(row.id) ? <span className="outline__child-count" aria-label={`子項目${row.child_count}件を折りたたみ中`} title={`子項目${row.child_count}件を折りたたみ中`}>内{row.child_count}件</span> : null}
           {row.link_url.trim() ? <a className="outline__mark outline__mark--link" href={row.link_url} target="_blank" rel="noreferrer" aria-label="リンクを開く" title={row.link_url}>↗</a> : null}
           {row.note.trim() ? <span className="outline__mark outline__mark--note" title={row.note} aria-label="気持ち・備考あり">✎</span> : null}

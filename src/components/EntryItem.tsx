@@ -3,7 +3,7 @@ import { resolveFormat } from "../lib/conditionalFormat.js";
 import { HeadingColorPicker } from "./HeadingColorPicker";
 import { headingColorHex } from "../lib/headingColor.js";
 import { ParagraphMarkdown, ParagraphMarkdownPreview } from "./ParagraphMarkdown";
-import { NoteIcon, LinkIcon, MoreIcon, UpIcon, DownIcon, PullIcon } from "./icons";
+import { NoteIcon, LinkIcon, MoreIcon, PencilIcon, SourceIcon, PreviewIcon, UpIcon, DownIcon, PullIcon } from "./icons";
 import {
   type ChangeEvent,
   type CSSProperties,
@@ -904,10 +904,10 @@ export function EntryItem({
               <div data-entry-actions="" className="paragraph-markdown-card__actions" style={{ flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                 {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
                   aria-label={boundRow ? "段落の紐づけを変更" : "アウトラインに紐づける"} title={boundRow ? "紐づけ先を変更・解除" : "アウトラインに紐づける"}
-                  disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon />{boundRow ? "紐づけを変更" : "アウトラインに紐づける"}</button> : null}
-                <button type="button" className="paragraph-markdown__action" onClick={beginContentEdit} disabled={disabled}>編集</button>
-                <button type="button" className="paragraph-markdown__action" aria-pressed={paragraphRaw} onClick={() => setParagraphRaw(v => !v)}>
-                  {paragraphRaw ? "整形表示" : "原文"}
+                  disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon /></button> : null}
+                <button type="button" className="paragraph-markdown__action" onClick={beginContentEdit} disabled={disabled} aria-label="編集" title="編集"><PencilIcon /></button>
+                <button type="button" className="paragraph-markdown__action" data-raw={paragraphRaw} aria-label={paragraphRaw ? "整形表示" : "原文"} title={paragraphRaw ? "整形表示に戻す" : "原文を表示"} onClick={() => setParagraphRaw(v => !v)}>
+                  {paragraphRaw ? <PreviewIcon /> : <SourceIcon />}
                 </button>
                 {onMove && isParagraph ? (
                   <>

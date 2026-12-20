@@ -18,3 +18,7 @@ export function OutdentIcon(){return <Icon><path d="M10 5h11M10 12h11M3 19h18"/>
 export function IndentIcon(){return <Icon><path d="M3 5h18M12 12h9M3 19h18"/><path d="m4 9 4 3-4 3"/></Icon>}
 export function CloseIcon(){return <Icon><path d="M5 5l14 14M19 5 5 19"/></Icon>}
 export function CompleteIcon(){return <Icon><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16 9"/></Icon>}
+
+export function PencilIcon(){return <Icon><path d="M4 20l4.5-1L20 7.5a2.47 2.47 0 0 0-3.5-3.5L5 15.5 4 20Zm10-13 3.5 3.5"/></Icon>}
+export function SourceIcon(){return <Icon><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></Icon>}
+export function PreviewIcon(){return <Icon><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></Icon>}
