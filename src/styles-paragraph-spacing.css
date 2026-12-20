@@ -86,7 +86,14 @@
   .column-display-controls { padding-block: 2px 4px; gap: 4px 10px; }
   .column-display-controls__field input { height: 34px; font-size: 16px; }
   .editor-page[data-outline-spacing] .entry-column--sentence .outline {
-    --outline-row-min-height: calc(max(28px, var(--outline-text-size) * 1.35) + 2 * var(--outline-row-spacing));
+    --outline-row-min-height: calc(max(44px, var(--outline-text-size) * 1.35 + 18px) + 2 * var(--outline-row-spacing));
+  }
+  /* 0pxでも44pxのタップ領域を確保し、絞りはその上に加わる余白とする。 */
+  .editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker {
+    padding-block-start: calc(9px + var(--outline-row-spacing));
+  }
+  .editor-page[data-outline-font-size] .entry-column--sentence .outline__content {
+    padding-block: calc(9px + var(--outline-row-spacing));
   }
   .editor-page[data-outline-spacing] .entry-column--sentence .outline__actions .outline__mobile-actions {
     min-height: var(--outline-row-min-height); height: var(--outline-row-min-height);
@@ -94,6 +101,7 @@
   /* iOSでは入力欄が小さすぎるとフォーカス時に拡大されるので、編集欄だけ16px以上。 */
   .editor-page[data-outline-font-size] .entry-column--sentence .outline__edit {
     font-size: max(16px, var(--outline-text-size));
+    padding-block: calc(8px + var(--outline-row-spacing));
   }
   .editor-page[data-paragraph-font-size] :is(.entry-column--paragraph .entry-item__paragraph-editor, .entry-composer--desk[data-slot="paragraph"] .entry-composer__textarea, .mobile-paragraph-editor__textarea) {
     font-size: max(16px, var(--paragraph-text-size));

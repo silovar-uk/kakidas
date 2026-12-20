@@ -18,7 +18,7 @@ const validNumber = (value: unknown, fallback: number, min: number, max: number)
 export function readEditorDisplay(): EditorDisplay {
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 920px)").matches;
   const defaults: EditorDisplay = {
-    paragraphSpacing: 6, outlineSpacing: mobile ? 8 : 1,
+    paragraphSpacing: 6, outlineSpacing: mobile ? 0 : 1,
     paragraphFontSize: mobile ? 16 : 15, outlineFontSize: mobile ? 15 : 14,
   };
   try {
@@ -27,7 +27,7 @@ export function readEditorDisplay(): EditorDisplay {
     else if (legacyParagraph === "dense") defaults.paragraphSpacing = 2;
     else if (legacyParagraph === "tight") defaults.paragraphSpacing = 6;
     const legacyOutline = window.localStorage.getItem("kakidas.outline-density.v1");
-    if (legacyOutline === "normal") defaults.outlineSpacing = mobile ? 9 : 3;
+    if (legacyOutline === "normal") defaults.outlineSpacing = 3;
     const saved = JSON.parse(window.localStorage.getItem(KEY) || "{}") ?? {};
     return {
       paragraphSpacing: validNumber(saved.paragraphSpacing, defaults.paragraphSpacing, SPACING_MIN, SPACING_MAX),

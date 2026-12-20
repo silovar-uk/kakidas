@@ -304,7 +304,7 @@ export function EntryColumn({
     };
   }, [isHeaderMenuOpen, kind]);
 
-  const outlineDenseValue = isMobileViewport() ? 8 : 1;
+  const outlineDenseValue = isMobileViewport() ? 0 : 1;
   const outlineDense = (outlineSpacing ?? outlineDenseValue) <= outlineDenseValue;
   const [isCompletedCollapsed, setIsCompletedCollapsed] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
