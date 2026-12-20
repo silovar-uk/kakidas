@@ -15,6 +15,20 @@ try {
   await pending.press("Enter");
   const row=page.locator(".outline__item[data-outline-id]").filter({hasText:"仮説：テスト"}).first();
   await row.waitFor();
+  // The ellipsis menu stays open for an inside click and closes outside.
+  const more=page.locator(".entry-column--sentence .entry-column__more");
+  const menu=page.locator(".entry-column--sentence .entry-column__menu");
+  await more.click();
+  await menu.waitFor({state:"visible"});
+  await menu.click({position:{x:3,y:3}});
+  assert.equal(await more.getAttribute("aria-expanded"),"true");
+  await page.locator(".memo-title-input").click();
+  await menu.waitFor({state:"hidden"});
+  assert.equal(await more.getAttribute("aria-expanded"),"false");
+  await more.click();
+  await menu.waitFor({state:"visible"});
+  await page.keyboard.press("Escape");
+  await menu.waitFor({state:"hidden"});
   const trigger=page.getByRole("button",{name:"アウトライン行の色分けルールを追加"});
   await trigger.click();
   let dialog=page.getByRole("dialog",{name:"言葉で色分け"});

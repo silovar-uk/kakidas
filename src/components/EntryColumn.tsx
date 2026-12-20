@@ -267,6 +267,7 @@ export function EntryColumn({
   /** スマホで、気持ち・リンク・タグを書く、画面の上半分のカード。 */
   const [metaCard, setMetaCard] = useState<{ entryId: string; kind: EntryMetaKind } | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isHeaderMenuOpen) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -277,8 +278,17 @@ export function EntryColumn({
         `.entry-column--${kind} .entry-column__more`
       )?.focus({ preventScroll: true }));
     };
+    const onOutsidePointerDown = (event: PointerEvent) => {
+      if (!headerMenuRef.current?.contains(event.target as Node)) {
+        setIsHeaderMenuOpen(false);
+      }
+    };
     window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
+    document.addEventListener("pointerdown", onOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener("keydown", onEscape);
+      document.removeEventListener("pointerdown", onOutsidePointerDown, true);
+    };
   }, [isHeaderMenuOpen, kind]);
 
   /** アウトラインの高密度表示。端末ごとに記憶し、既定は高密度。 */
@@ -1320,7 +1330,7 @@ export function EntryColumn({
             {openEntries.length}
           </span>
           {kind !== "word" ? <FormatQuickButton memoId={memoId} target={kind === "sentence" ? "outline" : "paragraphHeading"}/> : null}
-          <div className="entry-column__header-menu">
+          <div className="entry-column__header-menu" ref={headerMenuRef}>
             <button type="button" className="entry-column__more" aria-label={`${ENTRY_KIND_LABEL[kind]}の操作`}
               aria-expanded={isHeaderMenuOpen} onClick={() => setIsHeaderMenuOpen(o => !o)}><MoreIcon /></button>
             {isHeaderMenuOpen ? <div className="entry-column__menu" role="menu">
