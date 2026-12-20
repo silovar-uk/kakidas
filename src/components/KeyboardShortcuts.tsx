@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { lockBodyScroll } from "../lib/bodyScrollLock";
 import { formatLocalClockTime, insertTimeIntoField, isTimeInsertField, matchesInsertTimeShortcut } from "../lib/timeShortcut.js";
 import { memoRepository } from "../repositories/memoRepository";
+import { MarkdownReference } from "./MarkdownReference";
 
-type CommandId = "new-memo" | "outline" | "paragraph" | "reference" | "insert-time" | "numbering" | "fold-branch" | "fold-level" | "help";
+type CommandId = "new-memo" | "outline" | "paragraph" | "reference" | "insert-time" | "numbering" | "fold-branch" | "fold-level" | "markdown" | "help";
 type Command = { id: CommandId; label: string; detail: string; keys: string; keywords: string };
 
 const COMMANDS: Command[] = [
@@ -16,6 +17,7 @@ const COMMANDS: Command[] = [
   { id: "numbering", label: "階層番号・ビュレットを切り替え", detail: "アウトラインの「1.1」と「•」を切り替える", keys: "Ctrl/⌘ + Shift + 4", keywords: "数字 見出し 番号 ナンバリング bullet numbered" },
   { id: "fold-branch", label: "選択した枝を開閉", detail: "番号・ビュレットのクリックと同じ。子階層を表示／非表示", keys: "Ctrl/⌘ + .", keywords: "折りたたみ 折り畳み 展開 開閉 collapse expand" },
   { id: "fold-level", label: "同じ階層の枝を一括開閉", detail: "選択行と同じ深さの親項目をまとめて開閉", keys: "Ctrl/⌘ + Shift + .", keywords: "階層ごと まとめて 一括 折りたたみ collapse all expand all" },
+  { id: "markdown", label: "Markdown記法を見る", detail: "段落で使える記号と表示例を一覧で確認", keys: "Ctrl/⌘ + Alt/⌥ + M", keywords: "md マークダウン markdown 記法 書式 太字 見出し 表 チートシート" },
   { id: "help", label: "ショートカット一覧を見る", detail: "行の移動・完了・階層変更なども確認", keys: "Ctrl/⌘ + /", keywords: "ヘルプ help 操作 説明" },
 ];
 
@@ -23,7 +25,7 @@ export function KeyboardShortcuts() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const isEditor = pathname.startsWith("/memos/");
-  const [panel, setPanel] = useState<"commands" | "help" | null>(null);
+  const [panel, setPanel] = useState<"commands" | "help" | "markdown" | null>(null);
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [error, setError] = useState("");
@@ -59,6 +61,7 @@ export function KeyboardShortcuts() {
 
   const runCommand = async (id: CommandId) => {
     if (id === "help") { setPanel("help"); return; }
+    if (id === "markdown") { setPanel("markdown"); return; }
     if (id === "insert-time") {
       const target = timeTargetRef.current;
       if (!isEditor || !target?.field.isConnected || !isTimeInsertField(target.field)) {
@@ -127,12 +130,19 @@ export function KeyboardShortcuts() {
       const key = event.key.toLowerCase();
       const isPaletteKey = commandKey && !event.altKey && !event.shiftKey && key === "k";
       const isHelpKey = commandKey && !event.altKey && !event.shiftKey && (event.code === "Slash" || event.key === "/");
+      const isMarkdownKey = commandKey && event.altKey && !event.shiftKey && (event.code === "KeyM" || key === "m");
 
       if (isPaletteKey) {
         if (document.querySelector('[aria-modal="true"]') && !panel) return;
         event.preventDefault();
         if (panel === "commands") setPanel(null);
         else openCommands();
+        return;
+      }
+      if (isMarkdownKey) {
+        if (document.querySelector('[aria-modal="true"]') && !panel) return;
+        event.preventDefault();
+        if (!event.repeat) setPanel(previous => previous === "markdown" ? null : "markdown");
         return;
       }
       if (isHelpKey) {
@@ -170,19 +180,25 @@ export function KeyboardShortcuts() {
     };
   });
 
+  // Remember the editor focus once for the whole dialog, not again when switching views.
+  const hasPanel = panel !== null;
   useEffect(() => {
-    if (!panel) return;
+    if (!hasPanel) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const unlock = lockBodyScroll();
+    return () => {
+      unlock();
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [hasPanel]);
+
+  useEffect(() => {
+    if (!panel) return;
     const frame = window.requestAnimationFrame(() => {
       if (panel === "commands") searchRef.current?.focus({ preventScroll: true });
       else helpRef.current?.focus({ preventScroll: true });
     });
-    return () => {
-      window.cancelAnimationFrame(frame);
-      unlock();
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
-    };
+    return () => window.cancelAnimationFrame(frame);
   }, [panel]);
 
   const handleDialogKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -205,10 +221,16 @@ export function KeyboardShortcuts() {
         <header className="command-palette__header">
           <div>
             <span className="command-palette__eyebrow">KAKIDAS / COMMANDS</span>
-            <h2 id="command-palette-title">{panel === "commands" ? "何をする？" : "キーボード操作"}</h2>
+            <h2 id="command-palette-title">{panel === "commands" ? "何をする？" : panel === "markdown" ? "Markdown記法" : "キーボード操作"}</h2>
           </div>
           <button ref={helpRef} className="command-palette__close" type="button" onClick={() => setPanel(null)} aria-label="閉じる">Esc ×</button>
         </header>
+        {panel !== "commands" ? (
+          <nav className="command-palette__reference-nav" aria-label="ヘルプの種類">
+            <button type="button" aria-pressed={panel === "help"} onClick={() => setPanel("help")}>キーボード操作</button>
+            <button type="button" aria-pressed={panel === "markdown"} onClick={() => setPanel("markdown")}>Markdown記法</button>
+          </nav>
+        ) : null}
         {panel === "commands" ? (
           <>
             <input ref={searchRef} type="search" aria-label="操作を検索"
@@ -234,6 +256,8 @@ export function KeyboardShortcuts() {
             {error && <p className="command-palette__error" role="alert">{error}</p>}
             <footer className="command-palette__footer">↑ ↓ 選ぶ <span>Enter 実行</span><span>Esc 閉じる</span></footer>
           </>
+        ) : panel === "markdown" ? (
+          <MarkdownReference />
         ) : (
           <div className="command-palette__help">
             <p>まずは <strong>Ctrl/⌘ + K</strong> だけ覚えればOK。操作名を検索して実行できます。</p>

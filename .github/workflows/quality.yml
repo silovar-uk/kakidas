@@ -51,3 +51,4 @@ jobs:
             sleep 1
           done
           BASE_URL=http://127.0.0.1:4173/ node docs/outline/conditional-format-qa.mjs
+          BASE_URL=http://127.0.0.1:4173/ node docs/markdown/qa.mjs
