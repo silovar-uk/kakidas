@@ -1,4 +1,5 @@
 import { ParagraphMarkdown } from "./ParagraphMarkdown";
+import { OutlineFormattedText } from "./OutlineFormattedText";
 
 type Example = { label: string; source: string; note?: string };
 type Group = { label: string; examples: Example[] };
@@ -6,7 +7,7 @@ type Group = { label: string; examples: Example[] };
 // The preview uses the same renderer as an actual paragraph in Kakidas.
 const GROUPS: Group[] = [
   { label: "文字", examples: [
-    { label: "見出し", source: "# 大見出し\n## 中見出し\n### 小見出し", note: "# は1〜6個。記号の後に半角スペース。" },
+    { label: "見出し", source: "# 大見出し\n## 中見出し\n### 小見出し", note: "段落は # 1〜6個、アウトラインは #・##・### の3段階。記号の後に半角スペース。" },
     { label: "太字", source: "**重要**" },
     { label: "斜体", source: "*強調*" },
     { label: "取り消し線", source: "~~不要~~" },
@@ -32,7 +33,7 @@ export function MarkdownReference() {
     <div className="markdown-reference">
       <p className="markdown-reference__intro">
         <strong>段落</strong>で使えるMarkdown記法。入力例と実際の表示を見比べられます。
-        <br />アウトラインでは <code>**太字**</code> のみ赤い太字で表示されます。
+        <br />アウトラインでは <code>#</code>・<code>##</code>・<code>###</code> で大・中・小見出し、<code>**太字**</code> で赤い太字になります。見出しは表示だけを変更し、アウトラインの階層は変えません。
       </p>
       <p className="markdown-reference__shortcut"><kbd>Ctrl/⌘ + Alt/⌥ + M</kbd> で開く・閉じる</p>
       <div className="markdown-reference__columns" aria-hidden="true">
@@ -48,6 +49,12 @@ export function MarkdownReference() {
                 <pre className="markdown-reference__source" aria-label={example.label + "の入力例"}><code>{example.source}</code></pre>
                 <div className="markdown-reference__preview" aria-label={example.label + "の表示例"}><ParagraphMarkdown source={example.source} /></div>
               </div>
+              {example.label === "見出し" ? (
+                <div className="markdown-reference__preview markdown-reference__outline-preview">
+                  <p className="markdown-reference__note">アウトラインでの表示</p>
+                  {example.source.split("\n").map(line => <div key={line}><OutlineFormattedText source={line} /></div>)}
+                </div>
+              ) : null}
               {example.note ? <p className="markdown-reference__note">{example.note}</p> : null}
             </article>
           ))}

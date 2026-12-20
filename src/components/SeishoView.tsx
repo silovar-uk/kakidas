@@ -1,5 +1,7 @@
 import { headingColorHex, sharedHeadingColor } from "../lib/headingColor.js";
 import { ParagraphMarkdown } from "./ParagraphMarkdown";
+import { OutlineFormattedText } from "./OutlineFormattedText";
+import { splitOutlineHeading } from "../lib/outlineEmphasis.js";
 import type {RefObject} from "react";
 import {getOutlineBindings} from "../lib/outlineBinding";
 import {getEntryTree,getLinkHostname, type EntryRow,type EntryTreeNode,type EntrySortMode,type MemoWithEntries} from "../types/memo";
@@ -18,7 +20,7 @@ function Entries({items,knit}:{items:EntryTreeNode[];knit:Map<string,EntryRow[]>
  // 行に結ばれた段落は、その行のすぐ後に編み込む(行頭の点なし・一字下げ)。
  let ordinal=0;
  return <ul className="seisho__list">{items.flatMap(item=>{
-  const row=<li key={item.id} style={{paddingInlineStart:`${item.depth*1.25}em`,viewTransitionName:nameOf(item.id,ordinal++)}}><span style={{color:headingColorHex(sharedHeadingColor(knit.get(item.id)??[]))}}>{item.content}</span></li>;
+  const row=<li key={item.id} style={{paddingInlineStart:`${item.depth*1.25}em`,viewTransitionName:nameOf(item.id,ordinal++)}}><span style={{color:headingColorHex(sharedHeadingColor(knit.get(item.id)??[]))}}>{splitOutlineHeading(item.content).level !== null ? <OutlineFormattedText source={item.content}/> : item.content}</span></li>;
   const woven=(knit.get(item.id)??[]).map(paragraph=><li key={`knit-${paragraph.id}`} className="seisho__knit"
    style={{paddingInlineStart:`${item.depth*1.25}em`,viewTransitionName:nameOf(paragraph.id,ordinal++)}}><ParagraphMarkdown source={paragraph.content}/></li>);
   return [row,...woven];

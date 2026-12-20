@@ -22,7 +22,8 @@ import { siblingMoveIndex } from "../lib/outlineMove.js";
 import { positionForBlankEnter, canBackspaceDeleteBlank, isTrulyEmptyEditor } from "../lib/outlineBlank.js";
 import { numberMeaningfulOutline } from "../lib/outlineDisplay.js";
 import { foldableBranchesAtLevel, toggleFoldedLevel, parseFoldedIds } from "../lib/outlineFold.js";
-import { outlineEmphasisSegments, toggleOutlineEmphasis, stripOutlineEmphasis } from "../lib/outlineEmphasis.js";
+import { toggleOutlineEmphasis, stripOutlineEmphasis } from "../lib/outlineEmphasis.js";
+import { OutlineFormattedText } from "./OutlineFormattedText";
 import { useDraftPersistence } from "../hooks/useDraftPersistence";
 import { buildEntryDraftId, type EntryDraftSnapshot } from "../repositories/draftRepository";
 import { flushSync } from "react-dom";
@@ -1874,11 +1875,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
               event.stopPropagation();
               if (!hasFormatTextSelection(event.currentTarget)) startEdit(row);
             }}
-            onDoubleClick={event => { if (!hasFormatTextSelection(event.currentTarget)) startEdit(row); }} title="クリックして編集">{outlineEmphasisSegments(row.content).map((part, i) =>
-              part.emphasized
-                ? <strong key={i} className="outline__red-bold">{part.text}</strong>
-                : <span key={i}>{part.text}</span>
-            )}</span>}
+            onDoubleClick={event => { if (!hasFormatTextSelection(event.currentTarget)) startEdit(row); }} title="クリックして編集"><OutlineFormattedText source={row.content} /></span>}
         <span className="outline__marks">
           {isBound ? <button type="button" className="outline__mark outline__mark--para" aria-label="段落を開く" title="この行の段落へ" onClick={() => onGrowRow?.(row.id)}>¶</button> : null}
           {row.has_children && collapsed.has(row.id) ? <span className="outline__child-count" aria-label={`子項目${row.child_count}件を折りたたみ中`} title={`子項目${row.child_count}件を折りたたみ中`}>内{row.child_count}件</span> : null}

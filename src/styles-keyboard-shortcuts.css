@@ -629,3 +629,7 @@
   .markdown-reference__source::before { content: "入力"; }
   .markdown-reference__preview::before { content: "表示"; }
 }
+
+/* Show the actual three outline heading styles beneath the paragraph example. */
+.markdown-reference__outline-preview { margin-top: 5px; }
+.markdown-reference__outline-preview .markdown-reference__note { margin: 0 0 5px; }
