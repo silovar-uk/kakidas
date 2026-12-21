@@ -45,6 +45,35 @@ try {
   await paragraph.waitFor({state:"visible"});
   await waitBound(aId,true);
   assert.equal(await paragraph.locator(".paragraph-markdown-card__body").innerText(),bodyText);
+  const band = paragraph.locator(".entry-item__heading-row");
+  const badge = paragraph.locator(".entry-item__outline-number");
+  await badge.waitFor();
+  const checkBand = async () => {
+    const geometry = await band.evaluate(el => {
+      const heading = el.querySelector(".entry-item__heading");
+      const number = el.querySelector(".entry-item__outline-number");
+      const colorPicker = el.querySelector(".heading-color-picker");
+      const rect = el.getBoundingClientRect();
+      return {
+        background: getComputedStyle(el).backgroundColor,
+        numberBackground: number ? getComputedStyle(number).backgroundColor : null,
+        headingLine: getComputedStyle(heading,"::before").content,
+        cardLeftBorder: getComputedStyle(el.closest(".entry-item")).borderLeftWidth,
+        fits: [heading,number,colorPicker].filter(Boolean).every(child => {
+          const box=child.getBoundingClientRect();
+          return box.left >= rect.left-1 && box.right <= rect.right+1;
+        })
+      };
+    });
+    assert.notEqual(geometry.background,"rgba(0, 0, 0, 0)");
+    if (geometry.numberBackground) assert.notEqual(geometry.numberBackground,geometry.background);
+    assert.equal(geometry.headingLine,"none");
+    assert.equal(geometry.cardLeftBorder,"0px");
+    assert.ok(geometry.fits,JSON.stringify(geometry));
+  };
+  await checkBand();
+  const firstNumber = (await badge.innerText()).trim();
+  assert.match(firstNumber,/^\d+(?:\.\d+)*\.?$/);
 
   // Rebind an existing paragraph from the other outline row.
   await b.hover();
@@ -54,11 +83,27 @@ try {
   await dialog.getByRole("button",{name:"紐づけ先を変更"}).click();
   await waitBound(bId,true);
   await waitBound(aId,false);
+  await page.waitForFunction(first => {
+    const number=document.querySelector('[data-entry-id] .entry-item__outline-number[title="紐づけ先B"]');
+    return number && number.textContent.trim() !== first;
+  },firstNumber);
+  const secondNumber = (await badge.innerText()).trim();
+  assert.match(secondNumber,/^\d+(?:\.\d+)*\.?$/);
+  await checkBand();
   await page.reload();
   await b.waitFor({state:"visible"});
   await waitBound(bId,true);
   await paragraph.waitFor({state:"visible"});
   assert.equal(await paragraph.locator(".paragraph-markdown-card__body").innerText(),bodyText);
+  assert.equal((await badge.innerText()).trim(),secondNumber);
+  const column = page.locator(".entry-column--paragraph");
+  await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
+  const group = column.locator(`[data-linked-outline-id="${bId}"]`);
+  await group.locator(".paragraph-linked-section__heading").waitFor();
+  assert.equal((await group.locator(".paragraph-linked-section__number").innerText()).trim(),secondNumber);
+  assert.equal(await group.locator(".entry-item__outline-number").count(),0);
+  await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
+  await group.waitFor({state:"hidden"});
 
   // Unlink from the outline side; the original paragraph and its body survive.
   await b.hover();
@@ -67,6 +112,8 @@ try {
   await dialog.getByRole("button",{name:"紐づけ解除"}).click();
   await waitBound(bId,false);
   assert.equal(await paragraph.locator(".paragraph-markdown-card__body").innerText(),bodyText);
+  assert.equal(await badge.count(),0);
+  await checkBand();
 
   // Link the independent paragraph through the mobile contextual menu.
   await page.setViewportSize({width:390,height:844});
@@ -81,6 +128,11 @@ try {
   await waitBound(aId,true);
   await page.reload();
   await waitBound(aId,true);
+  await page.getByRole("tab",{name:/^段落/}).first().click();
+  await badge.waitFor();
+  assert.equal((await badge.innerText()).trim(),firstNumber);
+  await checkBand();
+  console.log("PASS paragraph heading bands and real outline numbers: rebind, unlink, grouped view, reload, mobile");
   console.log("PASS reverse outline binding: new paragraph, existing rebind, unlink, body retention, reload, mobile");
   await context.close();
 } finally {

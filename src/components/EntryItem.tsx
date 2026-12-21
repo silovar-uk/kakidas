@@ -509,6 +509,11 @@ export function EntryItem({
   const satisfactionClassName = `entry-item--satisfaction-${normalizeSatisfaction(entry.satisfaction)}`;
   const numberVisibilityClassName = showEntryNumbers ? "entry-item--numbered" : "";
   const visibleNumber = displayNumber ?? entry.outline_number;
+  const linkedNumber = !inOutlineGroup ? boundRow?.number.trim() : "";
+  // The number is the actual outline hierarchy, not the paragraph's position.
+  const outlineNumberBadge = linkedNumber && boundRow ? (
+    <span className="entry-item__bind entry-item__outline-number" aria-label={`アウトライン ${linkedNumber}`} title={boundRow.content}>{linkedNumber}</span>
+  ) : null;
 
   if (compactView) {
     return (
@@ -519,8 +524,11 @@ export function EntryItem({
         style={style}
       >
         <div className="entry-item__compact-content" title={entry.heading ? `${entry.heading}：${entry.content}` : entry.content}>
-          {entry.heading && kind === "paragraph" ? (
-            <strong className="entry-item__compact-heading cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
+          {entry.heading && isParagraph && !inOutlineGroup ? (
+            <div className="entry-item__compact-heading-row">
+              {outlineNumberBadge}
+              <strong className="entry-item__compact-heading cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
+            </div>
           ) : null}
           <span className="cf-paragraph-target" data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}>{entry.content}</span>
         </div>
@@ -613,7 +621,10 @@ export function EntryItem({
               ) : (
                 <div className="entry-item__editing-static-content">
                   {isParagraph && entry.heading ? (
-                    <strong className="entry-item__heading entry-item__heading--static cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
+                    <div className="entry-item__heading-row">
+                      {outlineNumberBadge}
+                      <strong className="entry-item__heading entry-item__heading--static cf-paragraph-target" data-cf={formatFlags(headingFormat)} style={headingStyle}>{entry.heading}</strong>
+                    </div>
                   ) : null}
                   {isParagraph ? <div className="cf-paragraph-target" data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}><ParagraphMarkdown source={entry.content} /></div> : <p className="entry-item__editing-content">{entry.content}</p>}
                 </div>
@@ -818,9 +829,7 @@ export function EntryItem({
 
           {isParagraph && entry.heading ? (
             <div className={`entry-item__heading-row${inOutlineGroup ? " entry-item__heading-row--in-outline-group" : ""}`}>
-              {boundRow ? (
-                <span className="entry-item__bind" title={boundRow.content}>アウトライン {boundRow.number}</span>
-              ) : null}
+              {outlineNumberBadge}
               <h3
                 className={`entry-item__heading${headingSynced ? "" : " entry-item__heading--click"} cf-paragraph-target`}
                 data-cf={formatFlags(headingFormat)} style={headingStyle}

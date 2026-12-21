@@ -85,3 +85,92 @@ span.entry-item__bind { cursor:default; width:auto; white-space:nowrap; }
 
 .paragraph-link-dialog__paragraph-label { display:grid; gap:3px; flex:1; min-width:0; overflow-wrap:anywhere; }
 .paragraph-link-dialog__paragraph-label small { color:var(--color-ink-3); font-size:11px; }
+
+
+/* 段落の見出しは横帯と実際のアウトライン階層番号で区別する。
+   装飾の縦線をなくし、本文・色指定・密度設定・選択の面色はそのまま。 */
+.entry-column--paragraph {
+  --paragraph-heading-band: color-mix(in srgb, var(--color-sheet) 90%, var(--color-ink) 10%);
+  --paragraph-heading-number-bg: var(--color-ink-2);
+}
+.entry-column--paragraph .entry-item {
+  border-inline-start: 0;
+}
+.entry-column--paragraph :is(.entry-item--nested, .entry-item--hierarchical, .entry-item--fresh)::before {
+  content: none;
+  display: none;
+}
+.entry-column--paragraph .entry-item--lens {
+  box-shadow: none;
+}
+.entry-column--paragraph :is(.entry-item__heading-row:not(.entry-item__heading-row--in-outline-group), .entry-item__compact-heading-row) {
+  display:flex;
+  align-items:first baseline;
+  flex-wrap:nowrap;
+  gap:6px;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  padding:clamp(0px, calc(var(--paragraph-item-padding, 6px) * .5), 4px) 7px;
+  border-radius:3px;
+  background:var(--paragraph-heading-band);
+}
+.editor-page .entry-column--paragraph :is(.entry-item__heading-row, .entry-item__compact-heading-row) > :is(.entry-item__heading, .entry-item__compact-heading) {
+  flex:1 1 0;
+  min-width:0;
+  width:auto;
+  margin:0;
+  padding:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.entry-column--paragraph :is(.entry-item__heading, .entry-item__compact-heading)::before,
+.entry-column--paragraph :is(.entry-item__heading, .entry-item__compact-heading)::after {
+  content:none;
+  display:none;
+}
+.entry-column--paragraph .entry-item__heading-row > .heading-color-picker {
+  align-self:center;
+}
+.entry-column--paragraph :is(span.entry-item__outline-number, .paragraph-linked-section__number) {
+  display:inline-block;
+  box-sizing:border-box;
+  flex:0 1 auto;
+  max-width:38%;
+  min-width:0;
+  padding:2px 5px;
+  border:0;
+  border-radius:3px;
+  background:var(--paragraph-heading-number-bg);
+  color:var(--color-sheet);
+  font:650 clamp(10px, calc(var(--paragraph-text-size, 15px) * .78), 16px)/1.3 var(--font-sans);
+  font-variant-numeric:tabular-nums;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.entry-column--paragraph .entry-item__outline-number:hover {
+  background:var(--paragraph-heading-number-bg);
+}
+.entry-column--paragraph .paragraph-linked-section__heading {
+  background:var(--paragraph-heading-band);
+}
+.entry-column--paragraph .paragraph-linked-section__title > span:last-child {
+  flex:1 1 0;
+}
+.entry-column--paragraph .entry-item__heading-row--in-outline-group {
+  background:none;
+  padding:0;
+}
+/* 新規段落の書き口も左線に頼らず、操作中は従来のフォーカスリングで示す。 */
+.editor-page:not(.editor-page--seisho) .desk-host .entry-composer--desk[data-slot="paragraph"] {
+  border-left-width:0;
+}
+@media print, (forced-colors: active) {
+  .entry-column--paragraph {
+    --paragraph-heading-band: transparent;
+    --paragraph-heading-number-bg: CanvasText;
+  }
+  .entry-column--paragraph :is(span.entry-item__outline-number, .paragraph-linked-section__number) {
+    color:Canvas;
+  }
+}

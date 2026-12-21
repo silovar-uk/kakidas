@@ -935,11 +935,12 @@ export function EntryColumn({
       <div className="paragraph-linked-outline" aria-label="アウトライン順の原稿">
         {rows.map(row => {
           const paragraphs = byRow.get(row.id) ?? [];
+          const rowNumber = rowNumberById?.get(row.id) || row.outline_number;
           return <section className="paragraph-linked-section" key={row.id} data-linked-outline-id={row.id}
             data-linked-depth={Math.min(row.depth, 4)} data-has-paragraphs={paragraphs.length > 0}>
             <div className="paragraph-linked-section__heading">
               <span className="paragraph-linked-section__title">
-                <span className="paragraph-linked-section__number">{row.outline_number || "•"}</span>
+                {rowNumber ? <span className="paragraph-linked-section__number" aria-label={`アウトライン ${rowNumber}`}>{rowNumber}</span> : null}
                 <span>{outlineHeadingText(row.content) || "（空行）"}</span>
               </span>
             </div>
