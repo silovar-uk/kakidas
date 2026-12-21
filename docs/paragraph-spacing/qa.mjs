@@ -58,6 +58,19 @@ try {
     await page.waitForFunction(v=>document.querySelector(".editor-page")?.getAttribute("data-paragraph-spacing")===v,value);
     await menu.waitFor({state:"hidden"});
   };
+  const assertActionsFit = async (pane, selector) => {
+    const actions = pane.locator(selector);
+    const results = await actions.evaluateAll(buttons => buttons.filter(b => b.offsetWidth).map(b => {
+      const box = b.getBoundingClientRect();
+      const row = b.closest(".entry-item,.outline__item").getBoundingClientRect();
+      const icon = (b.querySelector("svg") || b).getBoundingClientRect();
+      return box.left >= row.left-1 && box.right <= row.right+1 &&
+        box.top >= row.top-1 && box.bottom <= row.bottom+1 &&
+        icon.top >= box.top-1 && icon.bottom <= box.bottom+1 &&
+        icon.left >= box.left-1 && icon.right <= box.right+1;
+    }));
+    assert.ok(results.length && results.every(Boolean), selector);
+  };
   const tight=await metrics();
   await choose(globalMore,"標準","12");
   const normal=await metrics();
@@ -72,6 +85,7 @@ try {
   assert.ok(compressed.height<dense.height,JSON.stringify({compressed,dense}));
   assert.equal(compressed.font,dense.font);
   assert.equal(compressed.padding,0);
+  await assertActionsFit(column,".paragraph-markdown-card__actions button");
   assert.deepEqual(await snapshot(),before);
   await setNumber(column,"段落の絞り（px）",7,"data-paragraph-spacing");
   const custom=await metrics();
@@ -150,6 +164,7 @@ try {
   await page.setViewportSize({width:320,height:844});
   const controls = outline.getByRole("group",{name:"アウトラインの表示調整",exact:true});
   assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await assertActionsFit(outline,".outline__actions button");
   // Explicit relationships: attach already-written paragraphs, render in outline order,
   // rename by ID and unlink without losing body.
   await page.setViewportSize({width:1366,height:768});

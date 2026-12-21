@@ -108,7 +108,7 @@
 }
 .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
   margin-top: max(0px, calc(4px - var(--paragraph-compression)));
-  --compact-action-height: max(20px, calc(26px - .5 * var(--paragraph-compression)));
+  --compact-action-height: max(24px, calc(28px - .5 * var(--paragraph-compression)));
 }
 .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions > button {
   height: var(--compact-action-height); min-height: var(--compact-action-height);
@@ -116,7 +116,7 @@
 }
 /* 表示を切り替えて隠されていたPC/スマホ別の操作は復活させない。 */
 .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
-  --outline-row-min-height: max(20px, calc(max(26px, var(--outline-text-size) * 1.35) - var(--outline-compression)));
+  --outline-row-min-height: max(24px, calc(max(26px, var(--outline-text-size) * 1.35) - var(--outline-compression)));
 }
 .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
   line-height: calc(1.35 - .15 * var(--outline-compression-ratio));
@@ -132,10 +132,10 @@
 }
 @media (max-width: 920px) {
   .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
-    --compact-action-height: max(28px, calc(44px - 1.5 * var(--paragraph-compression)));
+    --compact-action-height: max(32px, calc(36px - .5 * var(--paragraph-compression)));
   }
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
-    --outline-row-min-height: max(28px, calc(max(44px, var(--outline-text-size) * 1.35 + 18px) - 2 * var(--outline-compression)));
+    --outline-row-min-height: max(32px, calc(max(44px, var(--outline-text-size) * 1.35 + 18px) - 2 * var(--outline-compression)));
   }
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
     padding-block: max(0px, calc(9px - var(--outline-compression)));
@@ -197,8 +197,49 @@
 }
 
 .editor-page[data-paragraph-spacing] .paragraph-linked-section__heading {
-  padding-block: min(12px, var(--paragraph-item-padding));
+  padding-block: clamp(3px, var(--paragraph-item-padding), 12px);
 }
 .editor-page[data-paragraph-spacing] .paragraph-linked-section__title {
   padding-block: min(3px, var(--paragraph-item-padding));
+}
+
+
+/* Keep a readable text column and a separate action rail when tags are long. */
+.entry-column--sentence .outline__item > .outline__marks {
+  min-width: 0;
+  max-width: 36%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 4px;
+}
+.entry-column--sentence .outline__marks:empty { padding: 0; }
+.entry-column--sentence .outline__marks > :is(.outline__chip, .outline__child-count) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  margin: 0;
+}
+.entry-column--sentence .outline__actions > button {
+  box-sizing: border-box;
+  line-height: 1;
+  padding: 0;
+  min-width: 24px;
+  flex: none;
+}
+.entry-column--sentence .outline__item > .outline__content {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.entry-column--sentence .outline__item > .outline__actions button:focus-visible {
+  outline-offset: -2px;
+}
+.entry-column--paragraph .paragraph-markdown-card__actions {
+  margin-bottom: max(0px, calc(3px - var(--paragraph-item-padding, 0px)));
+}
+.entry-column--paragraph .paragraph-markdown-card__actions > button:focus-visible {
+  outline-offset: -2px;
 }
