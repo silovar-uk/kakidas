@@ -24,7 +24,7 @@ export type EntryActions = {
   /** アウトラインの行だけ。 */
   onMoveRow?: (entryId: string, action: RowMove) => void;
   moveState?: RowMoveState;
-  onZoom?: (entryId: string) => void;
+  onLinkOutlineParagraph?: (entryId: string) => void;
   /** 参考URLだけ。「アウトラインに引く」。 */
   onPull?: (entryId: string) => void;
   /** falseを返したときは、確認を取り消したものとして閉じない。 */
@@ -130,9 +130,9 @@ export function EntryActionsPanel({
             {entry.is_completed ? "未完了に戻す" : "完了にする"}
           </button>
         ) : null}
-        {isOutline && actions.onZoom ? (
-          <button type="button" className="entry-inspector__chip" disabled={busy} aria-label="この枝に集中" onClick={() => void run(() => actions.onZoom?.(entry.id))}>
-            集中
+        {isOutline && actions.onLinkOutlineParagraph ? (
+          <button type="button" className="entry-inspector__chip" disabled={busy} aria-label="段落と紐づける" onClick={() => void run(() => actions.onLinkOutlineParagraph?.(entry.id))}>
+            <LinkIcon />段落と紐づける
           </button>
         ) : null}
         {isReferenceUrl && actions.onPull ? (

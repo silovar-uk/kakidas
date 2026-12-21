@@ -11,8 +11,8 @@ import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/dra
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
-import {getOutlineBindings} from "../lib/outlineBinding";
-import { ParagraphLinkDialog } from "../components/ParagraphLinkDialog";
+import {getOutlineBindings, outlineHeadingText} from "../lib/outlineBinding";
+import { ParagraphLinkDialog, OutlineParagraphLinkDialog } from "../components/ParagraphLinkDialog";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import { readEditorDisplay, writeEditorDisplay } from "../lib/editorDisplayPreferences";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
@@ -231,6 +231,7 @@ export function MemoEditorPage() {
     try { return localStorage.getItem("kakidas.paragraph-linked-view.v1") === "true"; } catch { return false; }
   });
   const [bindingParagraphId, setBindingParagraphId] = useState<string | null>(null);
+  const [bindingOutlineId, setBindingOutlineId] = useState<string | null>(null);
   const toggleOutlineLinkedView = () => {
     const next = !outlineLinkedView;
     setOutlineLinkedView(next);
@@ -1701,6 +1702,7 @@ export function MemoEditorPage() {
             rowNumberById={rowNumberById}
             lensIds={lensIds}
             onLinkParagraph={kind === "paragraph" ? setBindingParagraphId : undefined}
+            onLinkOutlineParagraph={kind === "sentence" ? setBindingOutlineId : undefined}
             outlineLinkedView={kind === "paragraph" && outlineLinkedView}
             onToggleOutlineLinkedView={kind === "paragraph" ? toggleOutlineLinkedView : undefined}
             onPullToOutline={pullToOutline}
@@ -1732,6 +1734,29 @@ export function MemoEditorPage() {
           />
         ))}
       </section>
+      {bindingOutlineId && allOutlineEntries.some(row => row.id === bindingOutlineId) ? (
+        <OutlineParagraphLinkDialog key={bindingOutlineId}
+          row={allOutlineEntries.find(row => row.id === bindingOutlineId)!}
+          paragraphs={memo.entries.filter(entry => entry.kind === "paragraph" && entry.deleted_at === null)}
+          bindings={bindings}
+          onClose={() => setBindingOutlineId(null)}
+          onSave={async (paragraphId, rowId) => { await updateEntry(paragraphId, {outline_row_id: rowId}); }}
+          onWrite={() => {
+            const row = allOutlineEntries.find(item => item.id === bindingOutlineId);
+            const desk = deskRefs.current.paragraph;
+            if (!row || !desk) throw new Error("段落の入力欄を開けませんでした。");
+            if (desk.getDraftSnapshot().outline_row_id !== row.id) {
+              if (!desk.isEmpty()) throw new Error("段落に別の書きかけがあります。先に保存してからお試しください。");
+              desk.prefillParagraph(outlineHeadingText(row.content), row.id);
+            }
+            flushSync(() => {
+              setBindingOutlineId(null);
+              setCollapsedEntryColumns(current => ({...current, paragraph: false}));
+            });
+            moveDeskTo("paragraph");
+            desk.focus({scroll: true, delay: 0});
+          }} />
+      ) : null}
       {bindingParagraphId && memo.entries.some(entry => entry.id === bindingParagraphId && entry.kind === "paragraph" && entry.deleted_at === null) ? (
         <ParagraphLinkDialog key={bindingParagraphId} paragraph={memo.entries.find(entry => entry.id === bindingParagraphId)!}
           rows={allOutlineEntries} currentRowId={bindings.rowByParagraphId.get(bindingParagraphId)?.id}

@@ -430,7 +430,7 @@ check('P2','作成・位置指定・再読込で重複しない',async(page)=>{
   assert.equal(persisted.filter(x=>x==='途中').length,1,'重複作成なし');
   assert.equal(persisted.indexOf('途中'),persisted.indexOf('先頭改訂')+1,'選択行の直後に挿入');
 });
-check('P3','折りたたみと集中表示を解除できる',async(page)=>{
+check('P3','折りたたみを解除でき、集中表示は段落紐づけに置き換わる',async(page)=>{
   await put(page,'節A');await put(page,'節B');
   // 利用者の「先頭／末尾へ追加」設定に依存させない。先頭表示を親、次を子にする。
   const before=await outline(page).locator('.outline__content').allTextContents();
@@ -449,9 +449,10 @@ check('P3','折りたたみと集中表示を解除できる',async(page)=>{
   assert.equal(await row(page,childText).count(),0);
   await row(page,parentText).getByRole('button',{name:/子項目を展開/}).click();
   assert.equal(await row(page,childText).count(),1);
-  await row(page,parentText).getByRole('button',{name:'この枝に集中'}).click();
-  assert.equal(await page.getByRole('navigation',{name:'アウトラインのズーム位置'}).count(),1);
-  await page.getByRole('button',{name:'全体'}).click();
+  assert.equal(await row(page,parentText).getByRole('button',{name:'この枝に集中'}).count(),0);
+  await row(page,parentText).getByRole('button',{name:'段落と紐づける'}).click();
+  await page.getByRole('dialog',{name:'段落と紐づける'}).waitFor();
+  await page.getByRole('dialog',{name:'段落と紐づける'}).getByRole('button',{name:'閉じる'}).click();
   assert.equal(await row(page,parentText).count(),1);
 });
 check('P3','スマホでもアウトライン項目が表示される',async(page)=>{

@@ -219,7 +219,7 @@
     justify-content: flex-end;
     opacity: 1;
   }
-  .entry-column--sentence .outline__actions .outline__zoom-action,
+  .entry-column--sentence .outline__actions .outline__link-action,
   .entry-column--sentence .outline__actions .outline__details-action {
     display: none !important;
   }

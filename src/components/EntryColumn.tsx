@@ -122,6 +122,7 @@ type EntryColumnProps = {
   /** 結び目を灯している項目(1.6秒)。 */
   lensIds?: Set<string>;
   onLinkParagraph?: (paragraphId: string) => void;
+  onLinkOutlineParagraph?: (rowId: string) => void;
   outlineLinkedView?: boolean;
   onToggleOutlineLinkedView?: () => void;
   /** 参考URLの「アウトラインに引く」。 */
@@ -243,6 +244,7 @@ export function EntryColumn({
   rowNumberById,
   lensIds,
   onLinkParagraph,
+  onLinkOutlineParagraph,
   outlineLinkedView = false,
   onToggleOutlineLinkedView,
   onPullToOutline,
@@ -895,7 +897,7 @@ export function EntryColumn({
     onToggleCompleted: toggleCompletedFromActions,
     onMoveRow: kind === "sentence" ? (id: string, action: RowMove) => outlineRef?.current?.moveRow(id, action) : undefined,
     moveState: kind === "sentence" ? rowMoveStateOf(entry) : undefined,
-    onZoom: kind === "sentence" ? (id: string) => outlineRef?.current?.zoomTo(id) : undefined,
+    onLinkOutlineParagraph: kind === "sentence" && entry.content.trim() ? onLinkOutlineParagraph : undefined,
     onPull: kind === "word" && onPullToOutline ? (id: string) => onPullToOutline(id) : undefined,
     onCopy: requestCopyEntry,
     onCopyBranch: kind === "sentence" ? onCopyOutlineBranch : undefined,
@@ -1455,6 +1457,7 @@ export function EntryColumn({
             onUndoCreate={onUndoCreateOutline}
             deskNode={deskNode}
             paragraphsByRowId={bindings?.paragraphsByRowId}
+            onLinkOutlineParagraph={onLinkOutlineParagraph}
             lensIds={lensIds}
             ghostOn={ghostOn}
             onRowSelected={() => onRowSelected?.()}
@@ -1471,7 +1474,7 @@ export function EntryColumn({
               <>
                 {kind === "paragraph" ? <div className="entry-list__desk-slot">{deskNode}</div> : null}
                 <p className="entry-list__empty">
-                  {kind === "word" ? "URLを貼ると、ここに集まります。どこで貼っても入ります。" : "まだありません。「＋ 段落を書く」から、またはアウトラインの行の ¶ から書き始められます。"}
+                  {kind === "word" ? "URLを貼ると、ここに集まります。どこで貼っても入ります。" : "まだありません。「＋ 段落を書く」から、またはアウトラインの行のリンクアイコンから書き始められます。"}
                 </p>
               </>
             ) : compactView ? (

@@ -10,6 +10,9 @@ on:
       - 'src/styles-write-focus.css'
       - 'docs/outline/qa.mjs'
       - 'docs/outline/mobile-toolbar-qa.mjs'
+      - 'docs/outline/paragraph-binding-qa.mjs'
+      - 'src/components/ParagraphLinkDialog.tsx'
+      - 'src/components/EntryInspector.tsx'
       - 'docs/reference/qa.mjs'
       - 'docs/amu/kinds.mjs'
       - '.github/workflows/inline-outline-ci.yml'
@@ -21,6 +24,9 @@ on:
       - 'src/pages/MemoEditorPage.tsx'
       - 'docs/outline/qa.mjs'
       - 'docs/outline/mobile-toolbar-qa.mjs'
+      - 'docs/outline/paragraph-binding-qa.mjs'
+      - 'src/components/ParagraphLinkDialog.tsx'
+      - 'src/components/EntryInspector.tsx'
 permissions:
   contents: read
 jobs:
@@ -49,6 +55,7 @@ jobs:
           done
           BASE_URL=http://127.0.0.1:4173/ node docs/outline/mobile-toolbar-qa.mjs
           BASE_URL=http://127.0.0.1:4173/ node docs/outline/blank-rows-qa.mjs
+          BASE_URL=http://127.0.0.1:4173/ node docs/outline/paragraph-binding-qa.mjs
           BASE_URL=http://127.0.0.1:4173/ node docs/outline/parent-enter-fold-qa.mjs
           BASE_URL=http://127.0.0.1:4173/ node docs/time-shortcut/qa.mjs
           BASE_URL=http://127.0.0.1:4173/ node docs/outline/qa.mjs

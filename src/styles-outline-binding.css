@@ -82,3 +82,6 @@ span.entry-item__bind { cursor:default; width:auto; white-space:nowrap; }
 .entry-column--paragraph .paragraph-markdown-card__actions > button:is([data-bound="true"],[data-raw="true"]) {color:var(--color-shu-ink);}
 .entry-column--paragraph .paragraph-markdown-card__actions > button:disabled {opacity:.32;}
 .entry-column--paragraph .paragraph-markdown-card__actions > button:enabled:is(:hover,:focus-visible) {background:color-mix(in srgb,currentColor 8%,transparent);}
+
+.paragraph-link-dialog__paragraph-label { display:grid; gap:3px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.paragraph-link-dialog__paragraph-label small { color:var(--color-ink-3); font-size:11px; }

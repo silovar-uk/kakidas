@@ -24,6 +24,7 @@ import { numberMeaningfulOutline } from "../lib/outlineDisplay.js";
 import { foldableBranchesAtLevel, toggleFoldedLevel, parseFoldedIds } from "../lib/outlineFold.js";
 import { toggleOutlineEmphasis, stripOutlineEmphasis } from "../lib/outlineEmphasis.js";
 import { OutlineFormattedText } from "./OutlineFormattedText";
+import { LinkIcon } from "./icons";
 import { useDraftPersistence } from "../hooks/useDraftPersistence";
 import { buildEntryDraftId, type EntryDraftSnapshot } from "../repositories/draftRepository";
 import { flushSync } from "react-dom";
@@ -117,6 +118,7 @@ type OutlineListProps = {
   onMobileToolbarChange?: (state: MobileOutlineToolbarState | null) => void;
   /** PCの「項目の詳細」(行のそばの小窓)。 */
   onOpenDetails: (id: string, anchor: HTMLElement) => void;
+  onLinkOutlineParagraph?: (rowId: string) => void;
   onToggleCompleted?: (id: string) => Promise<OutlineCompletionChange[]>;
   onRestoreCompletion?: (changes: OutlineCompletionChange[]) => Promise<void>;
   onUpdate: (id: string, patch: EntryUpdate) => Promise<unknown>;
@@ -227,6 +229,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   onOpenMobileDetails,
   onMobileToolbarChange,
   onOpenDetails,
+  onLinkOutlineParagraph,
   onToggleCompleted,
   onRestoreCompletion,
   onUpdate,
@@ -1890,7 +1893,11 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
           {row.tag ? <span className="outline__chip">#{row.tag}</span> : null}
         </span>
         <div className="outline__actions">
-          <button type="button" className="outline__zoom-action" title="この枝に集中" aria-label="この枝に集中" onClick={() => zoomTo(row.id)}>⌕</button>
+          {onLinkOutlineParagraph ? <button type="button" className="outline__link-action" data-bound={isBound}
+            disabled={disabled || busy || !row.content.trim()}
+            title={isBound ? "段落の紐づけを変更・解除" : "段落と紐づける"}
+            aria-label={isBound ? "段落の紐づけを変更" : "段落と紐づける"}
+            onClick={event => { event.stopPropagation(); onLinkOutlineParagraph(row.id); }}><LinkIcon /></button> : null}
           <button type="button" className="outline__details-action" title="詳細と操作" aria-label="項目の詳細" onClick={(event) => onOpenDetails(row.id, event.currentTarget)}>⋯</button>
           {onOpenActions ? <button type="button" className="outline__mobile-actions" aria-label="この項目の階層を操作" onClick={() => onOpenActions(row.id)}>⋯</button> : null}
         </div>

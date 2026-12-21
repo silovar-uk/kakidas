@@ -164,6 +164,9 @@
   .outline__mobile-actions { display:none !important; }
   .outline__item:hover .outline__actions, .outline__item:focus-within .outline__actions, .outline__item--selected .outline__actions { opacity:1; }
   .outline__actions button { display:grid; place-items:center; min-width:23px; height:26px; padding:0; border:0; background:transparent; color:var(--color-ink-3); cursor:pointer; font-size:17px; }
+  .outline__actions .outline__link-action svg { width:16px; height:16px; }
+  .outline__actions .outline__link-action[data-bound="true"] { color:var(--color-shu-ink); }
+  .outline__actions .outline__link-action:disabled { opacity:.32; cursor:default; }
   .outline__child-count {
     display:inline; white-space:nowrap; padding:0 2px; margin-inline:2px;
     background:transparent; color:var(--color-ink-3);
@@ -252,7 +255,7 @@
       touch-action: manipulation;
     }
     .outline__actions { opacity:1; }
-    .outline__zoom-action { display:none !important; }
+    .outline__link-action { display:none !important; }
     .outline__mobile-actions { display:grid !important; }
     .outline__actions button { min-width:44px; min-height:44px; }
     /* 1行のときも長文のときも1行目を同じ高さに置く。44pxタップ領域は維持。 */
