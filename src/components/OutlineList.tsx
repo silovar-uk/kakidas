@@ -733,10 +733,18 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       showError(new Error(`${done}行を保存しました。残り${parts.length - done}行は入力欄に保持しました。 ${error instanceof Error ? error.message : ""}`));
     } finally { creatingRef.current = false; setPendingSaving(false); }
   };
+  // 0件の状態でも、保存データではなく入力先として空の1行を維持する。
+  // 全削除・Undo・Escapeなどでpendingだけが消えた場合も復元する。
   useEffect(() => {
-    if (visible.length === 0 && pendingRef.current === null && !disabled)
-      beginPending({ parentId: scopeId, index: 0 });
-  }, [visible.length, scopeId, disabled]);
+    if (visible.length !== 0 || disabled || busy || pendingSaving || creatingRef.current) return;
+    const current = pendingRef.current;
+    const position = { parentId: scopeId, index: 0 };
+    if (!current || (allEntries.length === 0 && (current.parentId !== null || current.index !== 0))) {
+      changePending({ ...position, value: current?.value ?? "" });
+      setCaret(position);
+      // 自動でフォーカスを奪わず、別欄の編集中もクリック先を残す。
+    }
+  }, [visible.length, allEntries.length, scopeId, disabled, busy, pendingSaving, pending]);
   const focusInline = () => {
     if (pendingRef.current) { pendingEditorRef.current?.focus({ preventScroll: true }); return; }
     if (selectedId && nodeById.has(selectedId)) { startEdit(nodeById.get(selectedId)!); return; }
@@ -1670,8 +1678,12 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       void savePending(true);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      if (!pendingRef.current?.value.trim()) changePending(null);
-      else void savePending(false);
+      if (!pendingRef.current?.value.trim()) {
+        if (visible.length === 0 && pendingRef.current) {
+          changePending({ ...pendingRef.current, value: "" });
+          event.currentTarget.blur();
+        } else changePending(null);
+      } else void savePending(false);
     } else if (event.key === "Backspace" && !event.repeat && !pendingRef.current?.value) {
       event.preventDefault();
       if (visible.length > 0) {

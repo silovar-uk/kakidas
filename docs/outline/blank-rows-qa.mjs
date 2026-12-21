@@ -28,6 +28,18 @@ try {
   await pending.waitFor({ state: "visible" });
   assert.equal(await pending.getAttribute("placeholder"), null, "pending has no visible placeholder");
 
+  // Even after Escape or focus-out the only empty row remains a clickable draft.
+  await pending.focus();
+  await pending.press("Escape");
+  await pending.waitFor({ state: "visible" });
+  assert.equal(await pending.count(), 1);
+  assert.equal(await pending.inputValue(), "");
+  assert.equal(await rows.count(), 0, "empty entry surface is not persisted");
+  await pending.click();
+  await page.getByRole("textbox", { name: "メモのタイトル" }).focus();
+  await pending.waitFor({ state: "visible" });
+  assert.equal(await pending.count(), 1);
+
   // New empty draft displays its exact insertion number only while focused.
   await page.getByRole("button", { name: "階層番号で表示" }).click();
   await pending.focus();
@@ -157,6 +169,25 @@ try {
   await rows.first().waitFor();
   assert.deepEqual((await rowData()).map(row => row.value), ["変更した行", "すばやく入力", ""],
     "rapid changes remain after reload");
+
+  // Delete all saved rows, cancel the blank editor, reload, and start writing again.
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "アウトラインの操作" }).click();
+  await page.getByRole("menuitem", { name: "アウトラインをすべて削除" }).click();
+  await rows.first().waitFor({ state: "detached" });
+  await pending.waitFor({ state: "visible" });
+  await pending.press("Escape");
+  await pending.click();
+  assert.equal(await rows.count(), 0);
+  assert.equal(await pending.count(), 1);
+  await page.reload();
+  await pending.waitFor({ state: "visible" });
+  assert.equal(await rows.count(), 0);
+  await pending.click();
+  await pending.fill("全削除後の1行目");
+  await pending.press("Enter");
+  await page.locator(".outline__content").filter({ hasText: "全削除後の1行目" }).waitFor();
+  assert.equal(await rows.count(), 1);
 
   await context.close();
   console.log("OK blank rows: leading Enter, pending save, repeated Enter, Backspace, Undo, caret, reload, placeholder and text protection");
