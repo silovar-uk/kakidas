@@ -82,6 +82,11 @@ try {
   await activeEditor.press("Backspace");
   await page.waitForFunction(() => document.querySelectorAll(".entry-column--sentence .outline__item[data-outline-id]").length === 3);
   assert.equal((await rowData()).some(row => row.id === removedId), false, "Backspace removes blank");
+  await page.waitForFunction(id => {
+    const field = document.activeElement;
+    return field instanceof HTMLTextAreaElement && field.closest("[data-outline-id]")?.dataset.outlineId === id
+      && field.selectionStart === field.value.length && field.selectionEnd === field.value.length;
+  }, afterRepeat[0].id);
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => document.querySelectorAll(".entry-column--sentence .outline__item[data-outline-id]").length === 4);
   assert.equal((await rowData()).some(row => row.id === removedId), true, "Ctrl+Z restores same ID");
@@ -99,6 +104,11 @@ try {
   await activeEditor.press("Backspace");
   await page.waitForFunction(() => document.querySelectorAll(".entry-column--sentence .outline__item[data-outline-id]").length === 4);
   assert.equal((await rowData()).some(row => row.id === currentlyEmptyId), false);
+  await page.waitForFunction(id => {
+    const field = document.activeElement;
+    return field instanceof HTMLTextAreaElement && field.closest("[data-outline-id]")?.dataset.outlineId === id
+      && field.value === "Original" && field.selectionStart === field.value.length && field.selectionEnd === field.value.length;
+  }, original.id);
   await page.reload();
   await rows.first().waitFor();
   assert.equal((await rowData()).filter(row => row.value === "").length, 3, "all intentional blanks survive reload");
@@ -188,6 +198,22 @@ try {
   await pending.press("Enter");
   await page.locator(".outline__content").filter({ hasText: "全削除後の1行目" }).waitFor();
   assert.equal(await rows.count(), 1);
+
+  // Deleting a leading blank places the caret at the next row's start.
+  await rows.first().locator(".outline__content").click();
+  await activeEditor.press("Home");
+  await activeEditor.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll(".entry-column--sentence [data-outline-id]").length === 2);
+  await page.waitForFunction(() => document.activeElement instanceof HTMLTextAreaElement && document.activeElement.value === "");
+  await activeEditor.press("Backspace");
+  await page.waitForFunction(() => {
+    const field = document.activeElement;
+    return document.querySelectorAll(".entry-column--sentence [data-outline-id]").length === 1 &&
+      field instanceof HTMLTextAreaElement && field.value === "全削除後の1行目" &&
+      field.selectionStart === 0 && field.selectionEnd === 0;
+  });
+  await page.keyboard.type("新");
+  assert.equal(await activeEditor.inputValue(), "新全削除後の1行目");
 
   await context.close();
   console.log("OK blank rows: leading Enter, pending save, repeated Enter, Backspace, Undo, caret, reload, placeholder and text protection");

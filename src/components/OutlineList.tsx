@@ -157,7 +157,7 @@ type UndoableAction =
   | ({ type: "move" } & MoveHistory)
   | { type: "create"; id: string }
   | { type: "create-blank"; id: string }
-  | { type: "delete-blank"; id: string; parentId: string | null; index: number }
+  | { type: "delete-blank"; id: string; parentId: string | null; index: number; focusId?: string }
   | { type: "join"; result: OutlineJoinResult }
   | { type: "complete"; id: string; previous: boolean; changes?: OutlineCompletionChange[] }
   | { type: "paste"; batch: OutlinePasteBatchResult };
@@ -393,6 +393,9 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     setRedoPasteBatch(null);
     setUndoDepth(undoStackRef.current.length);
   };
+  const lastUndoForEditor = undoStackRef.current.at(-1);
+  const canUndoDeletedBlankInEditor = Boolean(editingId && lastUndoForEditor?.type === "delete-blank" &&
+    lastUndoForEditor.focusId === editingId && editingValue === editedRow?.content);
   useEffect(() => {
     const last = undoStackRef.current.at(-1);
     const description = !last ? null
@@ -404,8 +407,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       : last.type === "create-blank" ? "追加した空行を取り消す"
       : last.type === "paste" ? `取り込んだ${last.batch.created.length}行をまとめて戻す`
       : "直前に追加した行を戻す";
-    onUndoAvailabilityChange?.(undoDepth > 0 && !busy && !disabled && editingId === null, description);
-  }, [undoDepth, busy, disabled, editingId, onUndoAvailabilityChange]);
+    onUndoAvailabilityChange?.(undoDepth > 0 && !busy && !disabled && (editingId === null || canUndoDeletedBlankInEditor), description);
+  }, [undoDepth, busy, disabled, editingId, canUndoDeletedBlankInEditor, onUndoAvailabilityChange]);
   const childrenOf = (parentId: string | null) => entries
     .filter((row) => row.parent_id === parentId)
     .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
@@ -878,7 +881,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
       if (mobileToolbarTarget?.target === "row") onOpenMobileDetails?.(mobileToolbarTarget.id);
     },
     zoomTo: (rowId: string | null) => zoomTo(rowId),
-    undoLast: () => { void undoLast(); },
+    undoLast: () => { void undoLast(canUndoDeletedBlankInEditor); },
     recordExternalEdit: (id: string, previous: string) => recordUndo({ type: "edit", id, previous }),
     recordExternalCreate: (id: string) => recordUndo({ type: "create", id }),
     recordExternalCompletion: (id: string, previous: boolean, changes: OutlineCompletionChange[]) => recordUndo({ type: "complete", id, previous, changes }),
@@ -1069,8 +1072,13 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
           setCaret({ parentId: originalLocation.parentId, index: originalLocation.index });
         }
       } else if (last.type === "delete-blank") {
-        setSelectedId(last.id);
-        focusRow(last.id);
+        if (allowBlankEditor && editingId && editingId === last.focusId) {
+          // 編集カーソルを保ったまま空行のみ復元する。
+          setSelectedId(editingId);
+        } else {
+          setSelectedId(last.id);
+          focusRow(last.id);
+        }
       } else if (last.type === "complete") {
         // 非表示だった行もUndoで復元できる。実際のDOM反映後に編集位置を戻す。
         setSelectedId(last.id);
@@ -1349,7 +1357,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     const index = persistedChildrenOf(row.parent_id).findIndex(item => item.id === row.id);
     if (index < 0) return;
     const at = visible.findIndex(item => item.id === row.id);
-    const neighbor = visible[at - 1] ?? visible[at + 1] ?? null;
+    const previous = visible[at - 1];
+    const neighbor = previous ?? visible[at + 1] ?? null;
     setBusy(true);
     void (async () => {
       if (row.content !== currentText) {
@@ -1357,11 +1366,13 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         recordUndo({ type: "edit", id: row.id, previous: row.content });
       }
       await onRemoveInline(row.id);
-      recordUndo({ type: "delete-blank", id: row.id, parentId: row.parent_id, index });
+      recordUndo({ type: "delete-blank", id: row.id, parentId: row.parent_id, index, focusId: neighbor?.id });
       setEditingId(null);
       if (neighbor) {
-        setSelectedId(neighbor.id);
-        focusRow(neighbor.id);
+        // 選択だけでなく本文を編集し、前の行なら文末・次の行なら先頭へ戻す。
+        startEdit(neighbor, previous ? neighbor.content.length : 0);
+        const position = siblingPositionAfter(allEntries.filter(item => item.id !== row.id), neighbor.id);
+        if (position) setCaret(position);
       } else {
         setSelectedId(null);
         // 全行を消したときも、書く場所だけは残す。
@@ -1440,6 +1451,14 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         lastUndo?.type === "create-blank" && lastUndo.id === row.id) {
       event.preventDefault();
       void undoLast(true);
+      return;
+    }
+    // 空行を消した直後は、移動先の本文が未変更なら構造Undoを使う。
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+        event.key.toLowerCase() === "z" && canUndoDeletedBlankInEditor) {
+      event.preventDefault();
+      const releaseFocus = keepEditorFocus(row.id, event.currentTarget);
+      void undoLast(true).finally(releaseFocus);
       return;
     }
     // 文字のブラウザUndoは残し、直前の保存済み構造変更・本文保存だけアプリ履歴を優先。
