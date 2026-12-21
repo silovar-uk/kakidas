@@ -6,12 +6,12 @@ import { BackIcon, CloseIcon, OutdentIcon, IndentIcon, UpIcon, DownIcon, MoreIco
 import {waitForCreatedEntry,withViewTransition} from "../lib/viewTransition";
 import {EntryComposer,type EntryComposerHandle} from "../components/EntryComposer";
 import {DeskSlot} from "../components/DeskSlot";
-import { buildEntryDraftId, draftRepository, hasMeaningfulEntryDraft } from "../repositories/draftRepository";
+import { buildEntryDraftId, draftRepository } from "../repositories/draftRepository";
 import { canUndoCreatedOutlineEntry, snapshotFromOutlineEntry } from "../lib/draftRecovery";
 import {type OutlineHandle} from "../components/OutlineList";
 import {releaseDeskFocus,restoreDeskFocus,trackDeskFocusGroup} from "../lib/deskFocus";
 import {createPortal,flushSync} from "react-dom";
-import {getOutlineBindings, outlineHeadingText} from "../lib/outlineBinding";
+import {getOutlineBindings} from "../lib/outlineBinding";
 import { ParagraphLinkDialog } from "../components/ParagraphLinkDialog";
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import { readEditorDisplay, writeEditorDisplay } from "../lib/editorDisplayPreferences";
@@ -384,7 +384,7 @@ export function MemoEditorPage() {
   }, []);
   /** 書き口がいる欄(PC)。スマホでは棚(activeKind)が書き口の欄になる。 */
   const [deskSlot, setDeskSlot] = useState<EntryKind>("sentence");
-  /** 通常は末尾。アウトラインから明示的に段落を作る時だけ、一度だけ挿入位置を指定する。 */
+  /** 通常は末尾。明示的な挿入位置を指定した場合は、一度だけ使用する。 */
   const [paragraphAfterId, setParagraphAfterIdState] = useState<string | null>(null);
   const paragraphAfterRef = useRef<string | null>(null);
   const setParagraphAfterId = useCallback((id: string | null) => {
@@ -1397,58 +1397,6 @@ export function MemoEditorPage() {
     lens(rowId,refId);
   };
 
-  /** 段落欄で選択した項目を見出しにして、新しい段落を書く。 */
-  const growRow=async(rowId:string)=>{
-    if(!memo)return;
-    const row=memo.entries.find(entry=>entry.id===rowId&&entry.deleted_at===null&&entry.kind==='sentence');
-    if(!row)return;
-    if(!row.content.trim()){setNotice("先にアウトラインの見出しを書いてください。");return;}
-    if(deskRefs.current.paragraph && !deskRefs.current.paragraph.isEmpty()){
-      setNotice("段落に書きかけがあります。段落の入力内容を先に保存してください。"); return;
-    }
-    // 復元処理より先に押された場合も、IndexedDBの旧下書きを上書きしない。
-    try {
-      const storedParagraph = await draftRepository.get(buildEntryDraftId(memo.id, "paragraph", "main"));
-      if(storedParagraph && hasMeaningfulEntryDraft(storedParagraph)) {
-        setNotice("段落に保存済みの下書きがあります。上書きせず保護しました。"); return;
-      }
-    } catch {
-      setNotice("下書きを確認できないため、安全のため段落の追加を中止しました。"); return;
-    }
-    const rowOrder=getEntryTree(memo.entries,'sentence','manual').map(entry=>entry.id);
-    const myIndex=rowOrder.indexOf(rowId);
-    const paragraphs=getEntryTree(memo.entries,'paragraph','manual');
-    let after:string|null=null;
-    let before:string|null=null;
-    for(const paragraph of paragraphs){
-      const bindRow=bindings.rowByParagraphId.get(paragraph.id);
-      if(!bindRow)continue;
-      const index=rowOrder.indexOf(bindRow.id);
-      if(index<=myIndex)after=paragraph.id;
-      else if(index>myIndex&&!before)before=paragraph.id;
-    }
-    let nextAfter:string|null=null;
-    if(after)nextAfter=after;
-    else if(before){const at=paragraphs.findIndex(paragraph=>paragraph.id===before);nextAfter=at>0?paragraphs[at-1].id:'^';}
-    const source=document.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(rowId)}"] .outline__content`);
-    if(source)source.style.viewTransitionName='amu-grow';
-    await withViewTransition(()=>{
-      if(source)source.style.viewTransitionName='';
-      setParagraphAfterId(nextAfter);
-      moveDeskTo('paragraph',{focus:false});
-      deskRefs.current.paragraph?.prefillParagraph(outlineHeadingText(row.content), row.id);
-      // 描き直した後に、見出しの欄へ同じ名前を付け替える(行の文が見出しへ飛ぶ)
-      return Promise.resolve().then(()=>{
-        const heading=deskHosts.paragraph.querySelector<HTMLElement>('.entry-composer__paragraph-title');
-        if(heading)heading.style.viewTransitionName='amu-grow';
-      });
-    },{scoped:true});
-    deskHosts.paragraph.querySelector<HTMLElement>('.entry-composer__paragraph-title')?.style.removeProperty('view-transition-name');
-    deskRefs.current.paragraph?.focus({scroll:false,delay:0});
-    deskHosts.paragraph.scrollIntoView({block:'nearest'});
-  };
-
-
   /** 参考URLを、アウトラインの次の一行へ(リンク付きで)引く。 */
   const pullToOutline=async(refId:string)=>{
     const word=memo?.entries.find(entry=>entry.id===refId&&entry.deleted_at===null&&entry.kind==='word');
@@ -1755,7 +1703,6 @@ export function MemoEditorPage() {
             rowNumberById={rowNumberById}
             lensIds={lensIds}
             onLinkParagraph={kind === "paragraph" ? setBindingParagraphId : undefined}
-            onCreateLinkedParagraph={kind === "paragraph" ? rowId => { void growRow(rowId); } : undefined}
             outlineLinkedView={kind === "paragraph" && outlineLinkedView}
             onToggleOutlineLinkedView={kind === "paragraph" ? toggleOutlineLinkedView : undefined}
             onPullToOutline={pullToOutline}

@@ -104,22 +104,23 @@
 /* 負数では負のpadding/marginを使わず、余白の下限を越えた分を
    行送りと操作ボタンの高さに反映する。本文や隣接項目を重ねない。 */
 .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__content.paragraph-markdown-card {
-  line-height: calc(1.85 - .5 * var(--paragraph-compression-ratio));
+  line-height: calc(1.85 - .62 * var(--paragraph-compression-ratio));
 }
 .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
   margin-top: max(0px, calc(4px - var(--paragraph-compression)));
-  --compact-action-height: max(24px, calc(28px - .5 * var(--paragraph-compression)));
+  --compact-action-height: max(20px, calc(28px - var(--paragraph-compression)));
 }
 .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions > button {
   height: var(--compact-action-height); min-height: var(--compact-action-height);
+  width: var(--compact-action-height); min-width: var(--compact-action-height);
   padding-block: 0; line-height: 1.2;
 }
 /* 表示を切り替えて隠されていたPC/スマホ別の操作は復活させない。 */
 .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
-  --outline-row-min-height: max(24px, calc(max(26px, var(--outline-text-size) * 1.35) - var(--outline-compression)));
+  --outline-row-min-height: max(20px, calc(max(26px, var(--outline-text-size) * 1.35) - var(--outline-compression)));
 }
 .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
-  line-height: calc(1.35 - .15 * var(--outline-compression-ratio));
+  line-height: calc(1.35 - .19 * var(--outline-compression-ratio));
 }
 .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content:empty {
   min-height: 1.2em;
@@ -132,10 +133,10 @@
 }
 @media (max-width: 920px) {
   .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
-    --compact-action-height: max(32px, calc(36px - .5 * var(--paragraph-compression)));
+    --compact-action-height: max(26px, calc(36px - var(--paragraph-compression)));
   }
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline {
-    --outline-row-min-height: max(32px, calc(max(44px, var(--outline-text-size) * 1.35 + 18px) - 2 * var(--outline-compression)));
+    --outline-row-min-height: max(26px, calc(max(44px, var(--outline-text-size) * 1.35 + 18px) - 2 * var(--outline-compression)));
   }
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
     padding-block: max(0px, calc(9px - var(--outline-compression)));
@@ -197,7 +198,7 @@
 }
 
 .editor-page[data-paragraph-spacing] .paragraph-linked-section__heading {
-  padding-block: clamp(3px, var(--paragraph-item-padding), 12px);
+  padding-block: clamp(0px, var(--paragraph-item-padding), 12px);
 }
 .editor-page[data-paragraph-spacing] .paragraph-linked-section__title {
   padding-block: min(3px, var(--paragraph-item-padding));
@@ -242,4 +243,62 @@
 }
 .entry-column--paragraph .paragraph-markdown-card__actions > button:focus-visible {
   outline-offset: -2px;
+}
+
+/* Compression reduces chrome as well as line leading, while each control keeps
+   a positive box and the existing number-to-text baseline remains unchanged. */
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
+  gap: max(2px, calc(6px - var(--paragraph-compression)));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__heading {
+  margin-block-end: max(0px, calc(4px - var(--paragraph-compression)));
+  line-height: calc(1.5 - .25 * var(--paragraph-compression-ratio));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__heading-row .heading-color-picker__trigger {
+  width: max(20px, calc(30px - var(--paragraph-compression)));
+  height: max(20px, calc(30px - var(--paragraph-compression)));
+  min-height: 0;
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown :is(ul, ol, blockquote) {
+  margin-block: max(0px, calc(.4em - var(--paragraph-compression)));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown li {
+  margin-block: max(0px, calc(.15em - var(--paragraph-compression)));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown :is(h1,h2,h3,h4,h5,h6) {
+  margin-block-start: max(0px, calc(.9em - var(--paragraph-compression)));
+  margin-block-end: max(0px, calc(.3em - var(--paragraph-compression)));
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown > :first-child { margin-block-start:0; }
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown > :last-child { margin-block-end:0; }
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__actions button {
+  font-size: 16px;
+}
+.editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item:has(> .outline__edit) {
+  min-height: var(--outline-row-min-height);
+}
+@media (max-width:920px) {
+  .editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__heading-row .heading-color-picker__trigger {
+    width: max(26px, calc(30px - var(--paragraph-compression)));
+    height: max(26px, calc(30px - var(--paragraph-compression)));
+  }
+}
+
+
+/* Short paragraph text and its tools can share one line in compact mode.
+   Long content keeps its full width, with the tools wrapping below it. */
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .entry-item__content.paragraph-markdown-card {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  column-gap:8px;
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__body {
+  flex:1 1 max-content;
+  max-width:100%;
+}
+.editor-page[data-paragraph-compressed="true"] .entry-column--paragraph .paragraph-markdown-card__actions {
+  flex:0 1 auto;
+  max-width:100%;
+  margin-inline-start:auto;
 }

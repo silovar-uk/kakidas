@@ -901,7 +901,7 @@ export function EntryItem({
               >
                 <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
               </div>
-              <div data-entry-actions="" className="paragraph-markdown-card__actions" style={{ flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              <div data-entry-actions="" className="paragraph-markdown-card__actions">
                 {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
                   aria-label={boundRow ? "段落の紐づけを変更" : "アウトラインに紐づける"} title={boundRow ? "紐づけ先を変更・解除" : "アウトラインに紐づける"}
                   disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon /></button> : null}

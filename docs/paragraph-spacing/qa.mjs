@@ -193,6 +193,7 @@ try {
   }
   assert.equal(await first.locator("button.entry-item__bind").count(),0);
   await column.getByRole("button",{name:"アウトライン順",exact:true}).click();
+  assert.equal(await column.locator(".paragraph-linked-section__add").count(),0);
   const group=column.locator(`[data-linked-outline-id="${rowId}"]`);
   await group.locator(`[data-entry-id="${firstId}"]`).waitFor();
   await group.locator(`[data-entry-id="${secondId}"]`).waitFor();

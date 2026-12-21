@@ -123,7 +123,6 @@ type EntryColumnProps = {
   /** 結び目を灯している項目(1.6秒)。 */
   lensIds?: Set<string>;
   onLinkParagraph?: (paragraphId: string) => void;
-  onCreateLinkedParagraph?: (rowId: string) => void;
   outlineLinkedView?: boolean;
   onToggleOutlineLinkedView?: () => void;
   /** 参考URLの「アウトラインに引く」。 */
@@ -246,7 +245,6 @@ export function EntryColumn({
   rowNumberById,
   lensIds,
   onLinkParagraph,
-  onCreateLinkedParagraph,
   outlineLinkedView = false,
   onToggleOutlineLinkedView,
   onPullToOutline,
@@ -944,8 +942,6 @@ export function EntryColumn({
                 <span className="paragraph-linked-section__number">{row.outline_number || "•"}</span>
                 <span>{outlineHeadingText(row.content) || "（空行）"}</span>
               </span>
-              <button type="button" className="paragraph-linked-section__add" title="この項目を見出しにして段落を追加"
-                aria-label={`${outlineHeadingText(row.content) || "空行"}に段落を追加`} disabled={disabled || !row.content.trim()} onClick={() => onCreateLinkedParagraph?.(row.id)}>{paragraphs.length ? `${paragraphs.length}件 ＋ 追加` : "＋ 段落を追加"}</button>
             </div>
             {paragraphs.map(entry => renderEntry(entry,"meta",getEntryDisplayNumber(entry),true))}
           </section>;
