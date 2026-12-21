@@ -27,7 +27,7 @@ try {
     await field(column,`段落の${name}（px）`).waitFor({state:"visible"});
     await field(outline,`アウトラインの${name}（px）`).waitFor({state:"visible"});
   }
-  for (const source of ["絞りテストA\n\n次の段落", "絞りテストB"]) {
+  for (const source of ["絞りテストA\n\n\n\n次の段落", "絞りテストB"]) {
     await selectKind(page,"paragraph");
     const desk = column.getByRole("textbox",{name:"書く",exact:true}).first();
     await desk.fill(source);
@@ -42,12 +42,17 @@ try {
   })));
   const before = await snapshot();
   const metrics = () => cards.evaluateAll(els => {
-    const el=els.find(e=>e.querySelector(".paragraph-markdown > p:nth-child(2)"));
+    const el=els.find(e=>e.querySelector(".paragraph-markdown > p:nth-of-type(2)"));
     const p=el?.querySelector(".paragraph-markdown > p");
     if (!el || !p) throw Error("Markdown paragraphs not found");
     const card=getComputedStyle(el), text=getComputedStyle(p);
+    const blank = el.querySelector(".paragraph-markdown__blank-lines");
+    if (!blank) throw Error("Explicit blank row not found");
+    const next=blank.nextElementSibling;
     return {padding:parseFloat(card.paddingTop)+parseFloat(card.paddingBottom),height:el.getBoundingClientRect().height,
-      margin:parseFloat(text.marginBottom),font:text.fontSize,lineHeight:text.lineHeight};
+      gap:blank.getBoundingClientRect().height,
+      actualGap:next.getBoundingClientRect().top-p.getBoundingClientRect().bottom,
+      font:text.fontSize,lineHeight:text.lineHeight};
   });
   const globalMore = page.getByRole("button",{name:"メモの操作",exact:true});
   const columnMore = column.getByRole("button",{name:"段落の操作",exact:true});
@@ -76,15 +81,17 @@ try {
   const normal=await metrics();
   await choose(columnMore,"余白なし","0");
   const dense=await metrics();
-  for(const key of ["padding","height","margin"]) {
+  for(const key of ["padding","height"]) {
     assert.ok(normal[key]>tight[key]&&tight[key]>dense[key],JSON.stringify({key,normal,tight,dense}));
   }
-  for(const key of ["font","lineHeight"]) assert.equal(normal[key],dense[key]);
+  for(const key of ["font","lineHeight","gap"]) assert.equal(normal[key],dense[key]);
+  assert.ok(Math.abs(dense.gap-3*parseFloat(dense.lineHeight))<1 && Math.abs(dense.actualGap-dense.gap)<1);
   await setNumber(column,"段落の絞り（px）",-12,"data-paragraph-spacing");
   const compressed=await metrics();
   assert.ok(compressed.height<dense.height,JSON.stringify({compressed,dense}));
   assert.equal(compressed.font,dense.font);
   assert.equal(compressed.padding,0);
+  assert.ok(Math.abs(compressed.gap-3*parseFloat(compressed.lineHeight))<1 && Math.abs(compressed.actualGap-compressed.gap)<1);
   await assertActionsFit(column,".paragraph-markdown-card__actions button");
   assert.deepEqual(await snapshot(),before);
   await setNumber(column,"段落の絞り（px）",7,"data-paragraph-spacing");
@@ -139,6 +146,7 @@ try {
   assert.ok(mobileNormal.height>mobileDense.height);
   assert.equal(mobileNormal.font,mobileDense.font);
   assert.equal(mobileNormal.lineHeight,mobileDense.lineHeight);
+  assert.ok(Math.abs(mobileDense.actualGap-3*parseFloat(mobileDense.lineHeight))<1);
   await setNumber(column,"段落の絞り（px）",-12,"data-paragraph-spacing");
   assert.ok((await metrics()).height<mobileDense.height);
   assert.equal((await metrics()).font,mobileDense.font);

@@ -919,9 +919,9 @@ class IndexedDbMemoRepository implements MemoRepository {
     draftId?: string,
     outlineIndex?: number,
   ): Promise<EntryRow> {
-    const content = input.content.trim();
+    const content = input.kind === "paragraph" ? input.content : input.content.trim();
 
-    if (!content && input.kind !== "sentence") {
+    if (!content.trim() && input.kind !== "sentence") {
       throw new Error("この区分では空の内容を保存できません。");
     }
 
@@ -1354,7 +1354,7 @@ class IndexedDbMemoRepository implements MemoRepository {
     const syncMetaStore = transaction.objectStore(STORE_NAMES.memoSyncMeta);
 
     const current = await this.requireActiveEntry(entryStore, entryId, transaction);
-    const content = patch.content === undefined ? current.content : patch.content.trim();
+    const content = patch.content === undefined ? current.content : current.kind === "paragraph" ? patch.content : patch.content.trim();
     let heading = patch.heading === undefined
       ? current.heading
       : current.kind === "paragraph"
@@ -1388,7 +1388,7 @@ class IndexedDbMemoRepository implements MemoRepository {
         ? current.is_completed
         : normalizeCompletion(patch.is_completed);
 
-    if (!content && current.kind !== "sentence" && patch.deleted_at === undefined) {
+    if (!content.trim() && current.kind !== "sentence" && patch.deleted_at === undefined) {
       transaction.abort();
       throw new Error("空の内容にはできません。");
     }

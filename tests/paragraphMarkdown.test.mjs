@@ -25,3 +25,23 @@ test("GFM checklists render read-only check states", () => {
   assert.ok(html.includes('type="checkbox"'));
   assert.ok(html.includes("checked"));
 });
+
+const blankLines = html => Array.from(html.matchAll(/class="paragraph-markdown__blank-lines" data-lines="(\d+)"/g), match => Number(match[1]));
+
+test("explicit blank lines preserve the exact number of empty rows", () => {
+  assert.deepEqual(blankLines(renderParagraphMarkdown("A\nB")), []);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("A\n\nB")), [1]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("A\n\n\n\nB")), [3]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("A\n \n\t\nB")), [2]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("\n\nA\n\n")), [2, 2]);
+});
+test("blank rows after headings, tables and between quoted/list paragraphs are retained", () => {
+  assert.deepEqual(blankLines(renderParagraphMarkdown("# heading\n\n\ntext")), [2]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("| A |\n|---|\n| B |\n\n\ntext")), [2]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("> A\n>\n>\n> B")), [2]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("- A\n\n\n- B")), [2]);
+});
+test("fenced code keeps its own line breaks without additional spacers inside", () => {
+  assert.deepEqual(blankLines(renderParagraphMarkdown("~~~txt\nfirst\n\n\nlast\n~~~\n\ntext")), [1]);
+  assert.deepEqual(blankLines(renderParagraphMarkdown("~~~txt\nfirst\n\n\n")), []);
+});

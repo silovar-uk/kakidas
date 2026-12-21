@@ -7,6 +7,12 @@ function toReact(node: Node, key: number): ReactNode {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent;
   if (!(node instanceof Element)) return null;
   const tag = node.tagName.toLowerCase();
+  if (tag === "div" && node.className === "paragraph-markdown__blank-lines") {
+    const lines = Number(node.getAttribute("data-lines"));
+    return Number.isSafeInteger(lines) && lines > 0
+      ? <div key={key} className="paragraph-markdown__blank-lines" aria-hidden="true" style={{ height: `${lines}lh` }} />
+      : null;
+  }
   const children = Array.from(node.childNodes, (child, i) => toReact(child, i));
   if (!allowed.has(tag)) return node.textContent;
   if (tag === "a") {

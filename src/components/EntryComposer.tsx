@@ -584,7 +584,8 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       const waitFor = pendingSubmitRef.current;
 
       let normalizedLink = "";
-      let content = rawValue;
+      // 本文の空行・インデントは書式の一部なので、段落だけは原文を保存する。
+      let content = isParagraph ? latestValueRef.current : rawValue;
 
       if (isReferenceUrl) {
         try {

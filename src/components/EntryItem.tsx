@@ -340,7 +340,7 @@ export function EntryItem({
   };
 
   const persist = async (exitEditing = true): Promise<boolean> => {
-    const nextContent = value.trim();
+    const nextContent = isParagraph ? value : value.trim();
     const nextHeading = isParagraph ? headingValue.trim() : "";
     const nextNote = noteValue.trim();
     let nextLinkUrl = "";
@@ -360,7 +360,7 @@ export function EntryItem({
       return false;
     }
 
-    if (!nextContent) {
+    if (!nextContent.trim()) {
       setValue(entry.content);
       if (exitEditing) setEditMode(null);
       return false;

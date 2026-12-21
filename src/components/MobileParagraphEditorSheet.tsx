@@ -205,8 +205,7 @@ export function MobileParagraphEditorSheet({
   if (!entry || typeof document === "undefined") return null;
 
   const visibleNumber = displayNumber ?? entry.outline_number;
-  const trimmedContent = content.trim();
-  const canSave = trimmedContent.length > 0 && !disabled && !isSaving;
+  const canSave = content.trim().length > 0 && !disabled && !isSaving;
 
   const close = () => onCloseRef.current();
 
@@ -225,7 +224,7 @@ export function MobileParagraphEditorSheet({
     }
 
     const patch: EntryUpdate = {};
-    if (trimmedContent !== entry.content) patch.content = trimmedContent;
+    if (content !== entry.content) patch.content = content;
     if (!headingSynced && heading.trim() !== entry.heading) patch.heading = heading.trim();
     if (note.trim() !== entry.note) patch.note = note.trim();
     if (normalizedLink !== entry.link_url) patch.link_url = normalizedLink;
