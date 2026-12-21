@@ -557,6 +557,15 @@ export function normalizeLinkUrlForSave(value: unknown): string {
     throw new Error("リンクには http:// または https:// のURLを入れてください。");
   }
 
+  // ChatGPTの紹介元だけ除去し、他のパラメータの値・順序・エンコードを維持する。
+  const queryParts = parsed.search.slice(1).split("&");
+  const keptParts = queryParts.filter(
+    (part) => new URLSearchParams(`?${part}`).get("utm_source") !== "chatgpt.com",
+  );
+  if (keptParts.length !== queryParts.length) {
+    parsed.search = keptParts.filter(Boolean).join("&");
+  }
+
   return parsed.href;
 }
 
@@ -581,7 +590,7 @@ const REFERENCE_TRACKING_QUERY_PARAMS = new Set([
 
 /**
  * 参考URLの重複判定だけに使う正規化キー。
- * 保存する元URLは変えず、UTM等の追跡パラメータとhashを比較時だけ除外する。
+ * 保存時の除去対象以外のUTM等やhashは、比較時だけ除外する。
  */
 export function getReferenceUrlKey(value: unknown): string {
   const openable = getOpenableLinkUrl(value);
