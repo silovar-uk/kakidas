@@ -78,38 +78,10 @@
   @media (max-width:920px) {
     .outline__item-wrap--group-start { margin-block-start:4px; }
   }
-  /* 入力中ずっと位置を見せる。＋の記号だけに追加階層を伝えさせない。 */
-  .outline__insertion-context {
-    display: none; align-items: center; flex-wrap: wrap; gap: 6px;
-    min-height: 24px; padding: 2px 0 4px;
-    font: 500 11px/1.35 var(--font-sans); color: var(--color-ink-2);
-  }
-  .outline__caret:has(.desk-host) .outline__insertion-context { display: flex; }
-  .outline__insertion-title { color: var(--color-shu-ink); font-weight: 650; }
-  .outline__insertion-level { padding: 2px 6px; border-radius: 5px; background: var(--color-shu-wash); color: var(--color-shu-ink); }
-  .outline__caret-marker { margin-top: 23px; }
-  .entry-composer__outline-position, .entry-composer__outline-paste-status {
+  .entry-composer__outline-paste-status {
     margin: 2px 0 0; font: 500 11px/1.5 var(--font-sans); color: var(--color-ink-2);
   }
   .entry-composer__outline-paste-status { color: var(--color-shu-ink); }
-  .outline__placement-indicator {
-    position: absolute; left: calc(var(--outline-depth, 0) * var(--outline-indent-step) + 2px);
-    right: 8px; top: 0; height: 0; z-index: 3;
-    border-top: 1px dashed var(--color-shu); pointer-events: none;
-  }
-  .outline__placement-label {
-    position: absolute; top: -19px; right: 0; max-width: min(85%, 320px);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    padding: 1px 6px; border-radius: 5px; background: var(--color-shu-wash);
-    color: var(--color-shu-ink); font: 500 11px/1.5 var(--font-sans);
-  }
-  /* タブ切替や挿入先確認時、スマホでは高さ0のガイドとして表示する。 */
-  .outline__caret--floating-preview,
-  .outline__caret--floating-preview.outline__caret--end {
-    position: relative; height: 0; min-height: 0; padding: 0;
-    bottom: auto; z-index: 4; background: transparent; overflow: visible;
-    pointer-events: none;
-  }
   /* アウトライン見出しの右側。常時表示だが文字を書く面を邪魔しない。 */
   .outline-marker-switch {
     order: 4; margin-left: 0; flex: 0 0 auto;
@@ -279,8 +251,6 @@
       margin-left: 0; padding-left: 0; padding-right: 0;
       touch-action: manipulation;
     }
-    .outline__placement-indicator { left: calc(var(--outline-depth, 0) * var(--outline-indent-step) + 2px); right: 0; }
-    .outline__placement-label { top: -18px; right: 0; max-width: min(88%, 260px); }
     .outline__actions { opacity:1; }
     .outline__zoom-action { display:none !important; }
     .outline__mobile-actions { display:grid !important; }

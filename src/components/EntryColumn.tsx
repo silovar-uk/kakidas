@@ -109,7 +109,6 @@ type EntryColumnProps = {
   ghostOn?: boolean;
   onRowSelected?: () => void;
   /** アウトラインの次の一行が入る場所の説明(書き口の読み上げ用)。 */
-  onCaretDescribed?: (description: string) => void;
   /** 書き口を、アウトラインの欄へ運んでフォーカスする。 */
   onFocusDesk?: () => void;
   /** 段落の書き口は、この段落の後ろに入る。null=末尾、"^"=先頭。 */
@@ -237,7 +236,6 @@ export function EntryColumn({
   onToggleShowCompletedOutline,
   ghostOn = false,
   onRowSelected,
-  onCaretDescribed,
   onFocusDesk,
   paragraphAfterId = null,
   manualOrder = false,
@@ -1459,7 +1457,6 @@ export function EntryColumn({
             paragraphsByRowId={bindings?.paragraphsByRowId}
             lensIds={lensIds}
             ghostOn={ghostOn}
-            onCaretDescribed={onCaretDescribed}
             onRowSelected={() => onRowSelected?.()}
             onFocusDesk={() => onFocusDesk?.()} />
         ) : (

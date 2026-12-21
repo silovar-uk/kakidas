@@ -211,13 +211,6 @@
     margin-left: 0; padding-left: 0; padding-right: 0;
     touch-action: manipulation;
   }
-  /* 挿入位置ガイドはゼロ高。末尾のsticky書き口と干渉させない。 */
-  .entry-column--sentence .outline__caret--floating-preview,
-  .entry-column--sentence .outline__caret--floating-preview.outline__caret--end {
-    position: relative; height: 0; min-height: 0; padding: 0;
-    bottom: auto; z-index: 4; background: transparent; overflow: visible;
-    pointer-events: none;
-  }
   .entry-column--sentence .outline__actions {
     display: flex;
     width: 44px;

@@ -138,8 +138,6 @@ type OutlineListProps = {
   lensIds?: Set<string>;
   /** スマホで、書きかけがあるとき「ここに入ります」を灯す。 */
   ghostOn?: boolean;
-  /** 次の一行の入る場所の説明が変わったとき(書き口の読み上げに使う)。 */
-  onCaretDescribed?: (description: string) => void;
   /** 行を選んだ(書き口が空で別の欄にいるなら、ついてくる)。 */
   onRowSelected?: (row: EntryTreeNode) => void;
   /** 書き口へフォーカスを移す(アウトラインの欄へ運んでから)。 */
@@ -243,7 +241,6 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   paragraphsByRowId,
   lensIds,
   ghostOn = false,
-  onCaretDescribed,
   onRowSelected,
   onFocusDesk,
 }, ref) {
@@ -308,24 +305,10 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
   const [, setCaretState] = useState<Caret | null>(null);
   // 続けて置くとき、描き直しを待たずに最新の位置を読めるよう、同じ値を持っておく。
   const caretRef = useRef<Caret | null>(null);
-  /** 「次の一行」を明示的に移した直後だけ、保存先を短く表示する。 */
-  const [caretPreviewVisible, setCaretPreviewVisible] = useState(false);
-  const caretPreviewTimerRef = useRef<number | null>(null);
   const setCaret = (next: Caret | null) => {
     caretRef.current = next;
     setCaretState(next);
-    if (caretPreviewTimerRef.current !== null) window.clearTimeout(caretPreviewTimerRef.current);
-    setCaretPreviewVisible(next !== null);
-    if (next !== null) {
-      caretPreviewTimerRef.current = window.setTimeout(() => {
-        setCaretPreviewVisible(false);
-        caretPreviewTimerRef.current = null;
-      }, 2200);
-    }
   };
-  useEffect(() => () => {
-    if (caretPreviewTimerRef.current !== null) window.clearTimeout(caretPreviewTimerRef.current);
-  }, []);
   // View-only preference, per memo. A reload does not unexpectedly expand all branches.
   const foldedStorageKey = `kakidas.outline-folded.v1.${memoId}`;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
@@ -540,7 +523,6 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     const level = spot.depth + 1;
     return parent ? `第${level}階層・親「${parent.content}」の下に追加` : `第${level}階層・最上位に追加`;
   })();
-  useEffect(() => { onCaretDescribed?.(caretDescription); }, [caretDescription]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     if (!editingId || !editorRef.current) return;
@@ -1791,31 +1773,23 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         onBlur={(event) => { setFormatComposition(null); setPendingFocused(false); if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".mobile-outline-toolbar"))) setMobileToolbarTarget(null); if (pasteReview || skipPendingBlurRef.current) return; if (blankInsertSessionRef.current) { blankInsertSessionRef.current.keepFocus = false; return; } if (pendingRef.current?.value.trim()) void savePending(false); else if (visible.length) changePending(null); }} />
     </div>
   ) : null;
-  const caretNode = deskNode || ghostOn || caretPreviewVisible ? (
+  const caretNode = deskNode || ghostOn ? (
     <div
       key="outline-caret"
       role="none"
       data-outline-caret=""
-      className={`outline__caret ${spot.end ? "outline__caret--end" : ""} ${!deskNode && caretPreviewVisible ? "outline__caret--floating-preview" : ""}`}
+      className={`outline__caret ${spot.end ? "outline__caret--end" : ""}`}
       style={{ "--outline-depth": spot.depth } as CSSProperties}
     >
       {deskNode ? (
         <>
           <span className="outline__caret-marker" aria-hidden="true">•</span>
           <div className="outline__caret-host">
-            <div className="outline__insertion-context" aria-label={caretDescription}>
-              <span className="outline__insertion-title">ここに追加</span>
-              <span className="outline__insertion-level">第{spot.depth + 1}階層</span>
-            </div>
             {deskNode}
           </div>
         </>
       ) : null}
-      {caretPreviewVisible ? (
-        <span className="outline__placement-indicator" aria-hidden="true">
-          <span className="outline__placement-label">{caretDescription}</span>
-        </span>
-      ) : ghostOn ? <p className="outline__ghost">↳ ここに入ります</p> : null}
+      {ghostOn ? <p className="outline__ghost">↳ ここに入ります</p> : null}
     </div>
   ) : null;
 

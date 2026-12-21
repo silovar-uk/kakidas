@@ -408,7 +408,6 @@ export function MemoEditorPage() {
     lensTimerRef.current = window.setTimeout(() => setLensIds(new Set()), 1_600);
   }, []);
   useEffect(() => () => { if (lensTimerRef.current !== null) window.clearTimeout(lensTimerRef.current); }, []);
-  const [caretDescription, setCaretDescription] = useState("");
   const effectiveSlot: EntryKind = isMobile ? activeKind : deskSlot;
   const activeDesk = () => deskRefs.current[effectiveSlot];
   useEffect(() => trackDeskFocusGroup(Object.values(deskHosts)), [deskHosts]);
@@ -1694,7 +1693,6 @@ export function MemoEditorPage() {
              completedOutlineCount={completedOutlineCount}
              onToggleShowCompletedOutline={() => setShowCompletedOutline((current) => !current)}
             ghostOn={false}
-            onCaretDescribed={kind==='sentence'?setCaretDescription:undefined}
             onRowSelected={()=>undefined}
             onFocusDesk={()=>outlineRef.current?.focusInline()}
             paragraphAfterId={paragraphAfterId}

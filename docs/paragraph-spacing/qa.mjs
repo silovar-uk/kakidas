@@ -103,6 +103,7 @@ try {
   const rowB=outline.locator(".outline__item[data-outline-id]").filter({hasText:"アウトラインの絞りB"}).first();
   await rowB.focus(); await page.keyboard.press("Tab");
   await page.waitForFunction(()=>[...document.querySelectorAll(".outline__item[data-outline-id]")].some(el=>el.getAttribute("aria-level")==="2" && el.querySelector(".outline__content")?.textContent==="アウトラインの絞りB"));
+  assert.equal(await outline.locator(".outline__placement-label, .outline__insertion-context, .outline__placement-indicator").count(),0);
   const outlineRows=outline.locator(".outline__item[data-outline-id]");
   const outlineSnapshot=()=>outlineRows.evaluateAll(els=>els.map(el=>({id:el.getAttribute("data-outline-id"),parent:el.getAttribute("data-outline-parent-id"),depth:el.getAttribute("aria-level"),text:el.querySelector(".outline__content")?.textContent})));
   const outlineBefore=await outlineSnapshot();

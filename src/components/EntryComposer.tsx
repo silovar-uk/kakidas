@@ -1119,7 +1119,6 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
               <textarea {...commonProps} className="entry-composer__textarea" ref={element => {inputRef.current = element;}}
                 aria-label="書く" rows={1} onPaste={handleOutlinePaste} onBlur={() => scheduleParagraphTextareaResize({allowShrink:true})}
                 aria-description={slot === "sentence" ? caretDescription : undefined} />
-              {isDesk && slot === "sentence" && isMobile && caretDescription ? <p className="entry-composer__outline-position">追加位置：{caretDescription}</p> : null}
               {outlinePasteNotice && isDesk && slot === "sentence" ? <p role="status" className="entry-composer__outline-paste-status">{outlinePasteNotice}</p> : null}
               {flyingCopy ? <div className="entry-composer__copy-flight"
                 style={{viewTransitionName:`e-${flyingCopy.id}`}} aria-hidden="true">{flyingCopy.text}</div> : null}
