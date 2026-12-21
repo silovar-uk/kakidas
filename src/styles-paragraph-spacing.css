@@ -77,10 +77,6 @@
   font-size: var(--outline-text-size); min-height: var(--outline-row-min-height);
   padding-block: var(--outline-row-spacing);
 }
-.editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker {
-  height: var(--outline-row-min-height); min-height: var(--outline-row-min-height);
-  padding-block-start: calc(var(--outline-row-spacing) + 1px);
-}
 @media (max-width: 920px) {
   .paragraph-spacing-menu__options button { min-height: 40px; }
   .column-display-controls { padding-block: 2px 4px; gap: 4px 10px; }
@@ -89,9 +85,6 @@
     --outline-row-min-height: calc(max(44px, var(--outline-text-size) * 1.35 + 18px) + 2 * var(--outline-row-spacing));
   }
   /* 0pxでも44pxのタップ領域を確保し、絞りはその上に加わる余白とする。 */
-  .editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker {
-    padding-block-start: calc(9px + var(--outline-row-spacing));
-  }
   .editor-page[data-outline-font-size] .entry-column--sentence .outline__content {
     padding-block: calc(9px + var(--outline-row-spacing));
   }
@@ -147,14 +140,65 @@
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__content {
     padding-block: max(0px, calc(9px - var(--outline-compression)));
   }
-  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item > .outline__marker {
-    padding-block-start: max(0px, calc(9px - var(--outline-compression)));
-  }
   /* 編集時は通常のタップ領域を維持する。 */
   .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__edit {
     min-height: 44px; padding-block: 8px;
   }
-  .editor-page[data-outline-compressed="true"] .entry-column--sentence .outline__item:has(> .outline__edit) > .outline__marker {
-    min-height: 44px; height: 44px; padding-block-start: 8px;
-  }
+}
+
+/* Align numbers with the first line, including wrapped headings. */
+.entry-column--paragraph :is(.entry-item__body--numbered, .entry-item__editor-body--numbered) > .entry-item__number {
+  font-size: clamp(10px, calc(var(--paragraph-text-size, 15px) * .78), 18px);
+  line-height: 1.2;
+  padding-top: 0;
+  align-self: first baseline;
+}
+.entry-column--paragraph .entry-item__body--numbered > .entry-item__heading-row {
+  grid-column: 2;
+  align-items: first baseline;
+}
+.entry-column--paragraph .entry-item__heading-row > .entry-item__bind {
+  font-size: clamp(10px, calc(var(--paragraph-text-size, 15px) * .78), 16px);
+  line-height: 1.35;
+}
+.entry-column--paragraph :is(.entry-item__body--numbered, .entry-item__editor-body--numbered)
+  > :is(.entry-item__heading-row, .entry-item__content, .entry-item__editor-main) {
+  align-self: first baseline;
+}
+
+/* Reserve no inline space. Keep the fold target on the gutter side. */
+.editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker {
+  --gutter-width: 26px;
+  position: static;
+  transform: none;
+  width: var(--gutter-width);
+  margin-left: calc(-1 * var(--gutter-width) - var(--outline-marker-gap));
+  margin-right: var(--outline-marker-gap);
+  align-self: first baseline;
+  font-size: clamp(10px, calc(var(--outline-text-size, 15px) * .82), 18px);
+  line-height: 1;
+  padding-block-start: 0;
+  height: auto;
+  min-height: 0;
+}
+.editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker--toggle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--outline-text-inset) + var(--outline-depth, 0) * var(--outline-indent-step) - var(--outline-marker-gap) - var(--gutter-width));
+  width: var(--gutter-width);
+  height: var(--outline-row-min-height);
+}
+.editor-page[data-outline-spacing] .entry-column--sentence .outline__item > :is(.outline__content, .outline__edit) {
+  align-self: first baseline;
+}
+@media (max-width: 920px) {
+  .editor-page[data-outline-spacing] .entry-column--sentence .outline__item > .outline__marker { --gutter-width: 44px; }
+}
+
+.editor-page[data-paragraph-spacing] .paragraph-linked-section__heading {
+  padding-block: min(12px, var(--paragraph-item-padding));
+}
+.editor-page[data-paragraph-spacing] .paragraph-linked-section__title {
+  padding-block: min(3px, var(--paragraph-item-padding));
 }
