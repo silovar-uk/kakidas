@@ -187,7 +187,7 @@ export function EntryItem({
     };
   }, []);
 
-  // 本文の表示高さを実測する。文字数ではなく、実際の行の高さと画面高で判定する。
+  // 本文の表示高さを実測する。文字数ではなく、CSSと同じ行高・プレビュー行数で判定する。
   // compactViewは既存の2行省略を維持し、編集時もこの表示制限を適用しない。
   useEffect(() => {
     if (!isParagraph || compactView || isEditing) return;
@@ -197,8 +197,11 @@ export function EntryItem({
     if (!text || !button) return;
 
     const measure = () => {
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      setParagraphNeedsFold(text.scrollHeight > viewportHeight * 0.6 + 1);
+      const style = window.getComputedStyle(text);
+      const lineHeight = Number.parseFloat(style.lineHeight);
+      const foldLines = Number.parseFloat(style.getPropertyValue("--paragraph-fold-lines")) || 4;
+      if (!Number.isFinite(lineHeight)) return;
+      setParagraphNeedsFold(text.scrollHeight > lineHeight * foldLines + 1);
     };
 
     measure();
@@ -206,6 +209,8 @@ export function EntryItem({
       ? new ResizeObserver(measure)
       : null;
     observer?.observe(button);
+    observer?.observe(text);
+    if (text.firstElementChild) observer?.observe(text.firstElementChild);
     window.addEventListener("resize", measure);
 
     return () => {

@@ -1,7 +1,8 @@
 /* 段落の書式は本文の構造だけに使い、アプリの操作階層とは区別する。 */
 .entry-item__content.paragraph-markdown-card { display: block; width: 100%; min-width: 0; }
-.paragraph-markdown-card__body { min-width: 0; cursor: text; }
-.paragraph-markdown-card__body--folded { max-height: 60vh; overflow: hidden; }
+.paragraph-markdown-card__body { --paragraph-fold-lines: 4; min-width: 0; cursor: text; }
+/* 折りたたみ時は画面高ではなく本文4行分を上限にして、一覧性を保つ。 */
+.paragraph-markdown-card__body--folded { max-height: calc(var(--paragraph-fold-lines) * 1lh); overflow: hidden; }
 .paragraph-markdown-card__actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 4px; }
 .paragraph-markdown__action { border: 0; background: transparent; color: inherit; opacity: .72; font: inherit; font-size: 12px; padding: 5px 3px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .paragraph-markdown__action:hover, .paragraph-markdown__action:focus-visible { opacity: 1; }
