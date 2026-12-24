@@ -578,7 +578,8 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
     if (!focusSavedBlankId) return;
     const row = nodeById.get(focusSavedBlankId);
     if (!row) return;
-    requestedSelectionRef.current = { id: row.id, offset: 0 };
+    // 保存を待つ間に打った文字は、もう本文に入っている。先頭へ戻すと続きの文字が前に入ってしまう。
+    requestedSelectionRef.current = { id: row.id, offset: row.content.length };
     setEditingValue(row.content);
     setSelectedId(row.id);
     setEditingId(row.id);
