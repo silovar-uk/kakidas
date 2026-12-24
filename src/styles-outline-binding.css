@@ -179,3 +179,28 @@ span.entry-item__bind { cursor:default; width:auto; white-space:nowrap; }
     color:Canvas;
   }
 }
+
+/* 段落の見出しは、見出しのない段落の1行目と同じ高さ・位置・文字サイズに置き、太さだけで区別する。
+   帯はアウトライン順のまとまりの見出しに限る。 */
+.entry-column--paragraph .entry-item__heading-row:not(.entry-item__heading-row--in-outline-group) {
+  padding:0;
+  background:none;
+}
+.editor-page .entry-column--paragraph .entry-item__heading-row > .entry-item__heading {
+  font-size:var(--paragraph-text-size, 15px);
+  line-height:calc(1.85 - .62 * var(--paragraph-compression-ratio, 0));
+  letter-spacing:normal;
+  font-feature-settings:normal;
+}
+.editor-page .entry-column--paragraph .entry-item__heading-row:is([data-view="heading"],[data-view="partial"]) > .entry-item__heading {
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+/* 色の入口は行の高さに数えない。 */
+.entry-column--paragraph .entry-item__heading-row:not(.entry-item__heading-row--in-outline-group) > .heading-color-picker {
+  margin-block:-8px;
+}
+@media (hover:hover) and (pointer:fine) {
+  .entry-column--paragraph .entry-item:not(:hover, :focus-within) .entry-item__heading-row .heading-color-picker { opacity:0; }
+}

@@ -10,9 +10,11 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { paragraphFirstLine, splitParagraphLead } from "../lib/paragraphLead.js";
 import { useIsClipped } from "../hooks/useIsClipped";
 import { ParagraphViewSwitch, type ParagraphView } from "./ParagraphViewSwitch";
 import { MobileParagraphEditorSheet } from "./MobileParagraphEditorSheet";
@@ -139,6 +141,12 @@ export function EntryItem({
   const showFirstLine = headingOnly && (!entry.heading.trim() || inOutlineGroup);
 
   const isParagraph = kind === "paragraph";
+  /** 見出しがない段落は、最初の一文を見出しと同じ位置に置いて高さをそろえる。 */
+  const leadsWithBody = isParagraph && !entry.heading.trim();
+  const paragraphLead = useMemo(
+    () => leadsWithBody && !headingOnly && !paragraphRaw ? splitParagraphLead(entry.content) : null,
+    [leadsWithBody, headingOnly, paragraphRaw, entry.content],
+  );
   const isReferenceUrl = kind === "word" && Boolean(entry.link_url.trim());
   const isLegacyWord = kind === "word" && !entry.link_url.trim();
   const isHierarchical = supportsHierarchy(kind) && !isReferenceUrl;
@@ -807,7 +815,7 @@ export function EntryItem({
           ) : null}
 
           {isParagraph && entry.heading ? (
-            <div className={`entry-item__heading-row${inOutlineGroup ? " entry-item__heading-row--in-outline-group" : ""}`}>
+            <div data-view={paragraphView} className={`entry-item__heading-row${inOutlineGroup ? " entry-item__heading-row--in-outline-group" : ""}`}>
               {outlineNumberBadge}
               <h3
                 className={`entry-item__heading${headingSynced ? "" : " entry-item__heading--click"} cf-paragraph-target`}
@@ -880,6 +888,7 @@ export function EntryItem({
               <div
                 ref={paragraphBodyRef}
                 data-clipped={paragraphClipped || undefined}
+                data-leads={leadsWithBody || undefined}
                 hidden={headingOnly && !showFirstLine}
                 id={`paragraph-preview-${entry.id}`}
                 data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}
@@ -891,10 +900,13 @@ export function EntryItem({
               >
                 {showFirstLine ? (
                   <div className="paragraph-view-first-line">
-                    {entry.content.trimStart().split(/\r?\n/, 1)[0]}
+                    {paragraphFirstLine(entry.content)}
                   </div>
                 ) : headingOnly ? null : (
-                  <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
+                  <>
+                    {paragraphLead ? <div className="paragraph-view-lead">{paragraphLead.lead}</div> : null}
+                    <ParagraphMarkdown source={paragraphLead?.rest ?? entry.content} raw={paragraphRaw} />
+                  </>
                 )}
               </div>
               <div data-entry-actions="" className="paragraph-markdown-card__actions">

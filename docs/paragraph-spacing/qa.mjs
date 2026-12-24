@@ -202,12 +202,15 @@ try {
   await closeDisplay(outline);
   await setNumber(outline,"アウトラインの絞り（px）",-12,"data-outline-spacing");
   await assertActionsFit(outline,".outline__actions button");
-  // 表示範囲：4行を超えたときだけ続きを示す。操作は本文の下の1段に収まる。
+  // 表示範囲：見出しのない段落は5行（見出しの1行＋本文4行）を超えたときだけ続きを示す。操作は本文の下の1段に収まる。
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("tab",{name:/^段落/}).first().click();
   const long=column.locator(".entry-item").filter({hasText:"絞りテストA"}).first();
   const short=column.locator(".entry-item").filter({hasText:"絞りテストB"}).first();
   const body=long.locator(".paragraph-markdown-card__body");
+  // 5行ちょうどは切らない。上限を4行に下げると、続きの表示が出る。
+  assert.equal(await long.locator("[data-clipped]").count(),0);
+  await body.evaluate(el=>{el.style.setProperty("--paragraph-fold-lines","4")});
   await long.locator(".paragraph-markdown-card__body[data-clipped]").waitFor();
   assert.equal(await short.locator("[data-clipped]").count(),0);
   assert.ok(await long.locator(".paragraph-markdown-card__actions").evaluate(el=>{
@@ -220,6 +223,18 @@ try {
   assert.ok((await body.boundingBox()).height>partialHeight);
   await long.getByRole("button",{name:"見出しだけ",exact:true}).click();
   await long.locator(".paragraph-view-first-line").waitFor();
+  // 選択中の面は、押したボタンの位置まで滑る。
+  const markerOffset=()=>long.locator(".paragraph-view").evaluate(el=>{
+    const box=el.getBoundingClientRect(),style=getComputedStyle(el,"::before");
+    const center=box.left+parseFloat(style.left)+new DOMMatrix(style.transform).m41+parseFloat(style.width)/2;
+    const button=el.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+    return Math.abs(center-(button.left+button.width/2));
+  });
+  for (const name of ["全文表示","一部表示","見出しだけ"]) {
+    await long.getByRole("button",{name,exact:true}).click();
+    await page.waitForTimeout(350);
+    assert.ok(await markerOffset()<1,name);
+  }
   await long.getByRole("button",{name:"一部表示",exact:true}).click();
   await long.locator("[data-clipped]").waitFor();
 

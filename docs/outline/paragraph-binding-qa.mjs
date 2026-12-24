@@ -65,7 +65,8 @@ try {
         })
       };
     });
-    assert.notEqual(geometry.background,"rgba(0, 0, 0, 0)");
+    // 見出しの帯はやめ、見出しのない段落と同じ地に置く。
+    assert.equal(geometry.background,"rgba(0, 0, 0, 0)");
     if (geometry.numberBackground) assert.notEqual(geometry.numberBackground,geometry.background);
     assert.equal(geometry.headingLine,"none");
     assert.equal(geometry.cardLeftBorder,"0px");

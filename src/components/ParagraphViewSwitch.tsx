@@ -8,10 +8,10 @@ const VIEWS = [
 
 type Props = { value: ParagraphView; controls: string; onChange: (value: ParagraphView) => void };
 
-/** 段落ごとに繰り返し並ぶため、文字だけの切り替えにして本文より前へ出さない。 */
+/** 段落ごとに繰り返し並ぶため、小さな文字を縦線で区切り、選択中の面だけを滑らせる。 */
 export function ParagraphViewSwitch({ value, controls, onChange }: Props) {
   return (
-    <div className="paragraph-view" role="group" aria-label="段落の表示範囲" onClick={event => event.stopPropagation()}>
+    <div className="paragraph-view" role="group" data-value={value} aria-label="段落の表示範囲" onClick={event => event.stopPropagation()}>
       {VIEWS.map(view => (
         <button key={view.mode} type="button" aria-label={view.name} title={view.title}
           aria-pressed={value === view.mode} aria-controls={controls} onClick={() => onChange(view.mode)}>
