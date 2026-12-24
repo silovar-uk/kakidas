@@ -45,17 +45,36 @@
 .paragraph-markdown-card__body--folded[data-clipped] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5lh), rgb(0 0 0 / .25));
 }
-.paragraph-view { display: flex; margin-inline: -5px auto; }
-.paragraph-view > button {
-  display: inline-grid; place-items: center; height: var(--compact-action-height, var(--action-size, 28px)); padding: 0 5px;
-  border: 0; border-radius: var(--radius-s); background: transparent; color: var(--write-focus-subtle-ink);
-  font: 400 11px/1 var(--font-sans); letter-spacing: .02em; white-space: nowrap; cursor: pointer;
+/* 「見出し｜一部｜全文」。選択中の薄い面が左右に滑る。幅は面の位置計算と共有する。 */
+.paragraph-view {
+  --view-heading: 45px; --view-body: 36px;
+  position: relative; display: grid; align-items: center; isolation: isolate;
+  grid-template-columns: var(--view-heading) var(--view-body) var(--view-body); column-gap: 1px;
+  margin-inline: -6px auto;
 }
-.paragraph-view > button > span { padding-block: 3px; border-block: 1px solid transparent; }
-.paragraph-view > button:hover { color: var(--color-ink); }
-.paragraph-view > button[aria-pressed="true"] { color: var(--color-ink); font-weight: 600; }
-.paragraph-view > button[aria-pressed="true"] > span { border-block-end-color: currentColor; }
+.paragraph-view::before {
+  content: ""; position: absolute; z-index: -1; top: calc(50% - 10px); left: 2px; height: 20px; width: calc(var(--view-body) - 4px);
+  border-radius: 5px; background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+  transition: transform .24s var(--ease), width .24s var(--ease);
+}
+.paragraph-view[data-value="heading"]::before { width: calc(var(--view-heading) - 4px); }
+.paragraph-view[data-value="partial"]::before { transform: translateX(calc(var(--view-heading) + 1px)); }
+.paragraph-view[data-value="full"]::before { transform: translateX(calc(var(--view-heading) + var(--view-body) + 2px)); }
+.paragraph-view > button {
+  position: relative; display: grid; place-items: center; min-width: 0; height: var(--compact-action-height, var(--action-size, 28px)); padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--write-focus-subtle-ink);
+  font: 400 11px/20px var(--font-sans); letter-spacing: 0; white-space: nowrap; cursor: pointer; transition: color .16s;
+}
+.paragraph-view > button + button::before {
+  content: ""; position: absolute; left: -1px; top: calc(50% - 5px); width: 1px; height: 10px; background: var(--color-line-strong);
+}
+.paragraph-view > button:is(:hover, [aria-pressed="true"]) { color: var(--color-ink); }
 .paragraph-view > button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .paragraph-view::before, .paragraph-view > button { transition: none; } }
+@media (forced-colors: active) { .paragraph-view::before { border: 1px solid CanvasText; } }
+/* 見出しの1行ぶんを足し、見出しの有無で段落の高さを変えない。 */
+.paragraph-markdown-card__body[data-leads] { --paragraph-fold-lines: 5; }
+.paragraph-view-lead { overflow-wrap: anywhere; }
 .paragraph-view-first-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 920px), (pointer: coarse) {
   /* 36pxのボタンを隙間なく並べ、幅390pxでも1段に収める。 */
@@ -63,6 +82,7 @@
 }
 @media (max-width: 350px) {
   .editor-page .entry-column--paragraph .paragraph-markdown-card__actions { --action-size: 30px; }
+  .paragraph-view { --view-heading: 39px; --view-body: 28px; margin-inline-start: -3px; }
 }
 @media print {
   .paragraph-view { display: none; }
