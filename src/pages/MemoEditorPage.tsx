@@ -1506,7 +1506,9 @@ export function MemoEditorPage() {
               if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||e.key==='Process'||e.key!=='Enter')return;
               e.preventDefault();
               void saveTitle(title);
-              activeDesk()?.focus({scroll:false,delay:0});
+              // アウトラインは行の中で直接書くため、書き口ではなく次の一行へ移る。
+              if(effectiveSlot==='sentence')outlineRef.current?.focusInline();
+              else activeDesk()?.focus({scroll:false,delay:0});
             }}
             onBlur={()=>void saveTitle(title)} />
           <MemoTagControl tag={memo.tag} suggestions={tagSuggestions} disabled={isSaving} onSave={handleSaveTag}/>

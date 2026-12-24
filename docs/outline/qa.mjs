@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { selectKind, deskIsFor } from '../amu/kinds.mjs';
+import { selectKind, deskIsFor, nextLineReady } from '../amu/kinds.mjs';
 const base = process.env.PW_FROM ? pathToFileURL(resolve(process.env.PW_FROM) + '/').href : import.meta.url;
 const { chromium } = createRequire(base)('playwright');
 const url = process.env.BASE_URL || 'http://127.0.0.1:4173/';
@@ -41,12 +41,16 @@ async function put(page, content) {
   await line.fill(content);
   await line.press('Enter');
   await row(page, content).waitFor({ state: 'visible' });
+  await nextLineReady(page); // 保存中に次を打つと文字が落ちる
 }
 async function fresh(browser, width = 1366) {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 667 : 633 }, locale:'ja-JP', timezoneId:'Asia/Tokyo' });
   context.setDefaultTimeout(7000);
   await context.route('**/api/link-preview**', r => r.fulfill({status:200,contentType:'application/json',body:'{"title":"QAタイトル"}'}));
   const page = await context.newPage();
+  // 再読込の完了と、IndexedDBから行が描かれる時点は別。どの確認でも行が出てから先へ進む。
+  const reload = page.reload.bind(page);
+  page.reload = async options => { const response = await reload(options); await page.locator('.outline__item[data-outline-id]').first().waitFor({state:'visible'}); return response; };
   await page.goto(url);
   await page.getByRole('button',{name:/新しいメモ/}).first().click();
   await page.waitForURL(/\/memos\//);
@@ -80,7 +84,7 @@ check('P1','保存済みの行があっても独立した書く欄を置かな�
   await row(page,'1行目').getByText('1行目').click();
   assert.equal(await page.locator('.entry-column--sentence .outline__edit').count(),1);
 });
-check('P1','PCの単一行は28px基準、通常表示も31px基準で詰まる',async(page)=>{
+check('P1','PCの単一行は高密度28px・通常34px(絞りの1pxと4px)',async(page)=>{
   await put(page,'余白の計測A');
   await put(page,'余白の計測B');
   const measure=()=>row(page,'余白の計測A').evaluate(el=>({
@@ -90,11 +94,11 @@ check('P1','PCの単一行は28px基準、通常表示も31px基準で詰まる'
   }));
   const dense=await measure();
   assert.ok(dense.height >= 27.5 && dense.height <= 29.5,'高密度の単一行は28px程度 '+JSON.stringify(dense));
-  assert.equal(dense.padding,'2px','本文の上下余白は詰まっている');
+  assert.equal(dense.padding,'1px','本文の上下余白は、絞りの標準値(1px)');
   await page.getByRole('button',{name:'アウトラインの操作'}).click();
   await page.getByRole('menuitemcheckbox',{name:'高密度で表示'}).click();
   const normal=await measure();
-  assert.ok(normal.height >= 30.5 && normal.height <= 32.5,'通常表示の単一行は31px程度 '+JSON.stringify(normal));
+  assert.ok(normal.height >= 33.5 && normal.height <= 35.5,'通常表示の単一行は34px程度 '+JSON.stringify(normal));
 });
 check('P1','高密度表示を切り替えられる',async(page)=>{
   // v0.7.2: 切り替えは列のメニューの「高密度で表示」へ移った(上の帯は無くなった)
@@ -128,7 +132,7 @@ check('P1','完了済みは既定で非表示、表示・再非表示・再読�
   await page.reload();
   assert.equal(await row(page,'完了にする行').count(),0,'非表示設定も再読込後に維持する');
 });
-check('P2','完了した親を隠しても未完了の子は消えず、再表示で階層が戻る',async(page)=>{
+check('P2','親を完了にすると子も完了して隠れ、子を未完了へ戻すと親も戻り、階層は変わらない',async(page)=>{
   await put(page,'親の作業');
   await put(page,'子の作業');
   await row(page,'子の作業').focus();
@@ -136,12 +140,19 @@ check('P2','完了した親を隠しても未完了の子は消えず、再表�
   await page.waitForFunction(()=>[...document.querySelectorAll('[role="treeitem"][aria-level="2"]')].some(e=>e.textContent.includes('子の作業')));
   await row(page,'親の作業').focus();
   await page.keyboard.press('Control+Enter');
-  assert.equal(await outlineCompletedMenu(page),'false');
-  assert.equal(await row(page,'親の作業').count(),0);
-  assert.equal(await row(page,'子の作業').count(),1,'未完了の子は消えない');
-  assert.equal(await row(page,'子の作業').getAttribute('aria-level'),'1','非表示の親から一時的に表示階層を持ち上げる');
+  // 2026-11-02から、親の完了は子孫にもまとめて及ぶ
+  await row(page,'親の作業').waitFor({state:'detached'});
+  await row(page,'子の作業').waitFor({state:'detached'});
   await outlineCompletedMenu(page,{toggle:true});
-  assert.equal(await row(page,'子の作業').getAttribute('aria-level'),'2','再表示すると元の親子関係を復元');
+  await row(page,'子の作業').waitFor({state:'visible'});
+  assert.equal(await row(page,'子の作業').getAttribute('aria-level'),'2');
+  // 子を未完了へ戻すと、親も未完了へ戻る(完了した親の下に未完了の子が残る古いデータの扱いは、単体テストで見る)
+  await row(page,'子の作業').focus();
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction(()=>[...document.querySelectorAll('.outline__item[data-outline-id]')].some(e=>e.textContent.includes('子の作業')&&!e.classList.contains('outline__item--completed')));
+  await outlineCompletedMenu(page,{toggle:true});
+  assert.equal(await row(page,'親の作業').count(),1,'親も未完了なので、完了済みを隠しても残る');
+  assert.equal(await row(page,'子の作業').count(),1,'未完了の子は消えない');
   await page.reload();
   assert.equal(await row(page,'子の作業').getAttribute('aria-level'),'2','実データの親子関係は変えていない');
 });
@@ -525,7 +536,8 @@ check('P2','新規入力中のCtrl+Enterは作成直後に完了し、空欄は�
   await pending.fill('新規から完了');await pending.press('Control+Enter');
   // 新規行の保存→完了更新を待つ。処理前も0件なので「0件」だけでは同期条件にならない。
   await page.waitForFunction(()=>document.querySelector('.outline__completed-toggle')?.textContent?.includes('1件'));
-  assert.equal(await outline(page).locator('[data-outline-id]').count(),0,'完了済み非表示なので行が消える');
+  await outline(page).locator('[data-outline-id]').first().waitFor({state:'detached'}); // 完了済み非表示なので行が消える
+  assert.equal(await outline(page).locator('[data-outline-id]').count(),0);
   await page.getByRole('button',{name:'アウトラインの操作'}).click();
   await page.getByRole('menuitemcheckbox',{name:'完了済みを表示'}).click();
   await row(page,'新規から完了').waitFor({state:'visible'});
@@ -561,7 +573,8 @@ check('P2','Ctrl+Bで選択した文字を赤太字にし、再読込しても�
   await input.evaluate(el=>{el.focus();el.setSelectionRange(0,2);});
   await input.press('Control+b');
   assert.equal(await input.inputValue(),'**重要**な観察');
-  await input.press('Tab');
+  // Tabは字下げなので、欄を離れて確定する
+  await page.getByRole('textbox',{name:'メモのタイトル'}).focus();
   await page.waitForFunction(()=>!!document.querySelector('.outline__red-bold'));
   assert.equal(await page.locator('.outline__red-bold').first().textContent(),'重要');
   await page.reload();

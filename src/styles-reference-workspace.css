@@ -148,7 +148,7 @@
   padding: 0 2px;
 }
 .reference-workspace__compact-count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-ink-2, #59646d);
   white-space: nowrap;
   overflow: hidden;
@@ -159,7 +159,7 @@
   border: 0;
   background: transparent;
   color: var(--color-shu, #a34132);
-  font-weight: 650;
+  font-weight: 600;
   font-size: 11px;
   padding: 5px 2px;
 }
@@ -171,7 +171,7 @@
 }
 .reference-workspace__compact-status {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--color-ink-2, #69747c);
   padding: 0 4px 3px 25px;
 }

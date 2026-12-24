@@ -74,11 +74,15 @@ try {
     await reloaded.getByRole('button', { name: '未確認を読む' }).click();
     assert.match(await reloaded.locator('.reference-workspace__session').innerText(), /連続閲覧/);
     await page.reload();
+    // 再読込の完了後、メモがIndexedDBから描かれるまで待つ
+    await page.getByRole('button', { name: '調査を開く' }).waitFor({ state: 'visible' });
     assert.equal(await page.getByRole('button', { name: '調査を開く' }).count(), 1, 'セッションの入口が残る');
     await page.getByRole('button', { name: '調査を開く' }).click();
+    await page.locator('.reference-workspace__session').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.reference-workspace__session').count(), 1, 'セッション再開');
     assert.equal(await page.locator('body > .reference-workspace--focused').count(), 1, '全画面表示');
     await page.keyboard.press('Escape');
+    await page.locator('.reference-workspace--focused').waitFor({ state: 'detached' });
     assert.equal(await page.locator('.reference-workspace--focused').count(), 0, 'Escapeで戻れる');
     await context.close();
     console.log('OK desktop: add / duplicate / visited / star / select / delete / undo / session / focus');

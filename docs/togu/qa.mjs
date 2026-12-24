@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { selectKind, openMargin } from '../amu/kinds.mjs';
+import { selectKind, writerOf, writeEntryWithDetails, openMargin, selectShelf, openRowSheet, fillTitle } from '../amu/kinds.mjs';
 
 const base = process.env.PW_FROM ? pathToFileURL(resolve(process.env.PW_FROM) + '/').href : import.meta.url;
 const { chromium } = createRequire(base)('playwright');
@@ -27,7 +27,8 @@ const LIMIT = {
   pcBorderSides: 12,   // PCの最初の画面に見える枠線の辺の数(本番は60)
   pcFontSizes: 6,      // PCの最初の画面の文字の大きさの種類(本番は10)
   pcFontWeights: 2,    // 同じく太さの種類(本番は10)
-  minFont: 12,         // 文字の最小(本番は9px)
+  minFont: 11,         // 文字の最小。本文・項目は12px以上、補助の切り替え(見出し・一部・全文など)だけ11px。キー表示(kbd)は除く
+  minContentFont: 12,  // 本文・項目・見出しの最小
   contrast: 4.5,       // 文字のコントラスト比(本番の日時・件数は3.1)
   spine: 2,            // 本文の背骨のずれ(px)
 };
@@ -42,27 +43,7 @@ const SAMPLE = {
   paragraph: ['清書が誇りになる', '散らかった作業台のまま、人にメモを見せることはありません。ひと押しで一枚に仕立て直せれば、メモそのものが成果物になります。'],
 };
 const LABEL = { url: '参考URL', sentence: 'アウトライン', paragraph: '段落' };
-const deskOf = page => page.getByRole('textbox', { name: '書く', exact: true });
-async function write(page, kind, text, { heading = '', tag = '', note = '' } = {}) {
-  await selectKind(page, kind);
-  // スマホは、添える道具(気持ち・リンク・タグ)を書きかけがあるときだけ出す。先に本文を打つ。
-  await deskOf(page).fill(text);
-  if (tag) {
-    await page.getByRole('button', { name: 'タグを付ける', exact: true }).click();
-    const tagField = page.getByRole('textbox', { name: '項目タグ', exact: true });
-    await tagField.fill(tag);
-    await tagField.press('Enter');
-  }
-  if (note) {
-    await page.getByRole('button', { name: '気持ち・備考を付ける', exact: true }).click();
-    const noteField = page.getByRole('textbox', { name: '気持ち・備考', exact: true });
-    await noteField.fill(note);
-    await noteField.press('Control+Enter');
-  }
-  if (heading) await page.getByRole('textbox', { name: '段落の見出し', exact: true }).fill(heading);
-  await deskOf(page).press(kind === 'paragraph' ? 'Control+Enter' : 'Enter');
-  await page.waitForTimeout(450);
-}
+const write = writeEntryWithDetails;
 
 async function open(browser, viewport, extra = {}, { seed = true } = {}) {
   const context = await browser.newContext({ viewport, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', ...extra });
@@ -87,11 +68,12 @@ async function open(browser, viewport, extra = {}, { seed = true } = {}) {
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(URL0, { waitUntil: 'networkidle' });
   if (seed) {
+    // 見本はPCの幅で作り、測る前に目的の幅へ戻す(行の詳細はPCの小窓から付けるため)
+    if (viewport.width < 921) await page.setViewportSize(PC);
     await page.getByRole('button', { name: /新しいメモ/ }).first().click();
     await page.waitForURL(/\/memos\//);
-    const title = page.getByRole('textbox', { name: 'メモのタイトル', exact: true });
-    await title.fill(SAMPLE.title); await title.press('Tab');
-    if (viewport.width >= 921) { // メモのタグ(題の横と一覧のカードに出る)
+    await fillTitle(page, SAMPLE.title);
+    { // メモのタグ(題の横と一覧のカードに出る)
       await page.locator('.editor-header .memo-tag-control__add').click();
       await page.locator('.memo-tag-control__form input').fill('企画');
       await page.locator('.memo-tag-control__save').click();
@@ -101,6 +83,7 @@ async function open(browser, viewport, extra = {}, { seed = true } = {}) {
     for (const [i, s] of SAMPLE.sentences.entries()) await write(page, 'sentence', s, i === 1 ? { tag: '設計', note: 'あとで確かめる' } : {});
     await write(page, 'paragraph', SAMPLE.paragraph[1], { heading: SAMPLE.paragraph[0] });
     await page.waitForTimeout(600);
+    if (viewport.width < 921) { await page.setViewportSize(viewport); await page.waitForTimeout(400); }
   }
   await settle(page);
   return { context, page, errors };
@@ -169,18 +152,16 @@ const check = (phase, id, name, fn) => checks.push({ phase, id, name, fn });
 check('P1', 'P1-1', `置いた直後も画面が止まらない(移り変わりの待ちが${LIMIT.freezeMs}ms以内)`, async ({ pc }) => {
   const { page } = pc;
   await page.evaluate(() => { window.__vt = []; });
-  await write(page, 'sentence', '止まらない確認');
-  await page.keyboard.type('続けて');
+  await write(page, 'paragraph', '止まらない確認');
   await page.waitForTimeout(LIMIT.freezeMs + 400);
   const rec = await page.evaluate(() => window.__vt.at(-1) || null);
   assert.ok(rec, '置くときに移り変わりが起きていない(PCで動きを減らす設定でないのに)');
   const frozen = rec.done ? Math.round(rec.done - rec.start) : Infinity;
   assert.ok(frozen <= LIMIT.freezeMs, `描画が${frozen === Infinity ? `${LIMIT.freezeMs + 400}ms以上` : `${frozen}ms`}止まった`);
-  await deskOf(page).fill('');
 });
 check('P1', 'P1-2', '新しい行の印は、いま置いた行に付く', async ({ pc }) => {
   const { page } = pc;
-  await write(page, 'sentence', '印の確認です');
+  await write(page, 'paragraph', '印の確認です');
   const got = await page.evaluate(() => [...document.querySelectorAll('.entry-item--fresh')].map(r => r.textContent));
   assert.ok(got.length && got.every(t => t.includes('印の確認です')), `印が付いた行: ${JSON.stringify(got.map(t => t.slice(0, 12)))}`);
 });
@@ -210,8 +191,8 @@ check('P1', 'P1-4', `文字のコントラスト比は${LIMIT.contrast}以上(PC
   await pc.page.goBack({ waitUntil: 'networkidle' }); await lib(pc.page); await settle(pc.page);
   assert.equal(issues.length, 0, `${issues.length}か所: ${issues.slice(0, 5).join(' / ')}`);
 });
-check('P1', 'P1-5', `文字は${LIMIT.minFont}px以上(PC・スマホの書く画面と一覧)`, async ({ pc, se }) => {
-  const smallOf = page => page.evaluate(m => window.__qa.texts().filter(el => parseFloat(getComputedStyle(el).fontSize) < m).map(el => window.__qa.name(el) + ' ' + getComputedStyle(el).fontSize), LIMIT.minFont);
+check('P1', 'P1-5', `文字は${LIMIT.minFont}px以上、本文と項目は${LIMIT.minContentFont}px以上(PC・スマホの書く画面と一覧)`, async ({ pc, se }) => {
+  const smallOf = page => page.evaluate(({ min, content }) => window.__qa.texts().filter(el => !el.closest('kbd')).filter(el => parseFloat(getComputedStyle(el).fontSize) < (el.closest('.outline__content, .entry-item__heading, .entry-item__content-text, .paragraph-markdown, .entry-column__header h2, .memo-card strong') ? content : min)).map(el => window.__qa.name(el) + ' ' + getComputedStyle(el).fontSize), { min: LIMIT.minFont, content: LIMIT.minContentFont });
   for (const [where, page] of [['PC', pc.page], ['スマホ', se.page]]) {
     const small = await smallOf(page);
     await page.goto(URL0, { waitUntil: 'networkidle' }); await lib(page);
@@ -232,10 +213,9 @@ check('P1', 'P1-7', '何も触れていないとき、朱の枠線はない', as
     assert.equal(n, 0, `${where}で${n}辺: ${uniq(who).slice(0, 5).join(', ')}`);
   }
 });
-check('P1', 'P1-8', 'スマホの「この項目の操作」は、ブラウザー既定のボタンが残らない', async ({ se }) => {
+check('P1', 'P1-8', 'スマホの行の「その他の操作」は、ブラウザー既定のボタンが残らない', async ({ se }) => {
   const { page } = se;
-  await page.getByRole('tab', { name: /^アウトライン/ }).first().click();
-  await page.locator('.outline__item-wrap').filter({ hasText: SAMPLE.sentences[0] }).first().getByRole('button', { name: 'この項目の操作', exact: true }).click();
+  await openRowSheet(page, SAMPLE.sentences[0]);
   await page.waitForTimeout(400);
   const bad = await page.evaluate(() => [...document.querySelectorAll('.mobile-action-sheet__panel button')].filter(b => window.__qa.vis(b)).filter(b => {
     const s = getComputedStyle(b); return /rgb\(240, 240, 240\)|rgb\(239, 239, 239\)/.test(s.backgroundColor) || !/Hiragino|Noto Sans JP|BIZ UD/.test(s.fontFamily) || b.getBoundingClientRect().height < 40;
@@ -305,22 +285,23 @@ check('P2', 'P2-1', `題・アウトラインの見出しの背骨は${LIMIT.spi
     if(p.row!==null)assert.ok(p.row>=p.x-1 && p.rowRight<=p.right+1,`${p.column}:本文が列外`);
   }
 });
-check('P2', 'P2-2', 'スマホの本文は画面の左端から16px、右は操作のぶんだけ空ける', async ({ se }) => {
+check('P2', 'P2-2', 'スマホの本文は画面の左端から16px、右は操作のぶんだけ空けて折り返す', async ({ se }) => {
   const { page } = se;
-  await page.getByRole('tab', { name: /^アウトライン/ }).first().click(); await settle(page);
+  await selectShelf(page, 'sentence'); await settle(page);
   const r = await page.evaluate(() => { const row = document.querySelector('.entry-column--sentence .outline__item'); const t = row.querySelector('.outline__content');
     const actions = row.querySelector('.outline__actions');const rect=t.getBoundingClientRect();const button=actions.getBoundingClientRect();
     const glyphs = window.__qa.lineRects(t);
     return { left: row.getBoundingClientRect().left, textLeft:Math.min(...glyphs.map(x=>x.left)), right:rect.right, actionLeft:button.left,
-      clip:getComputedStyle(t).overflowX, fullTextRight:Math.max(...glyphs.map(x=>x.right)) }; });
+      fullTextRight:Math.max(...glyphs.map(x=>x.right)) }; });
   assert.ok(Math.abs(r.left - 16) <= 1, `行の左端が${Math.round(r.left)}px`);
   assert.ok(r.textLeft>=r.left, '階層記号と本文が重なる');
-  assert.ok(r.clip === 'hidden' || r.clip === 'clip', `本文を省略せずに横へ伸ばしている(${r.clip})`);
+  // 2026-10-28から、省略せず折り返して全文を見せる
+  assert.ok(r.fullTextRight <= r.right + 1, `本文の字${Math.round(r.fullTextRight)}pxが欄の右端${Math.round(r.right)}pxからはみ出す`);
   assert.ok(r.right <= r.actionLeft + 1 && r.actionLeft <= 375, `可視本文${Math.round(r.right)}pxと操作${Math.round(r.actionLeft)}pxが重なる`);
 });
-check('P2', 'P2-3', `PCの最初の画面に囲み(3辺以上の枠)がなく、行の罫を除く線は${LIMIT.pcBorderSides}辺まで`, async ({ pc }) => {
+check('P2', 'P2-3', `PCの最初の画面に、操作の検索と色の見本のほかに囲み(3辺以上の枠)がなく、行の罫を除く線は${LIMIT.pcBorderSides}辺まで`, async ({ pc }) => {
   const r = await pc.page.evaluate(() => { const { vis, parse, name } = window.__qa; const boxes = []; let lines = 0; const who = [];
-    for (const el of document.body.querySelectorAll('*')) { if (!vis(el)) continue; const s = getComputedStyle(el); let sides = 0;
+    for (const el of document.body.querySelectorAll('*')) { if (!vis(el) || el.closest('.command-palette-trigger') || el.matches('.heading-color-picker__dot')) continue; const s = getComputedStyle(el); let sides = 0;
       for (const side of ['Top', 'Right', 'Bottom', 'Left']) { const w = parseFloat(s['border' + side + 'Width']); const st = s['border' + side + 'Style']; const c = parse(s['border' + side + 'Color']);
         if (w > 0 && st !== 'none' && st !== 'hidden' && c[3] > .05) sides++; }
       if (sides >= 3) boxes.push(name(el));
@@ -330,7 +311,7 @@ check('P2', 'P2-3', `PCの最初の画面に囲み(3辺以上の枠)がなく、
   assert.ok(r.lines <= LIMIT.pcBorderSides, `線${r.lines}辺: ${uniq(r.who).slice(0, 6).join(', ')}`);
 });
 check('P2', 'P2-4', `PCの最初の画面の文字は大きさ${LIMIT.pcFontSizes}段・太さ${LIMIT.pcFontWeights}種まで`, async ({ pc }) => {
-  const sizes = uniq(await pc.page.evaluate(() => window.__qa.sizes()));
+  const sizes = uniq(await pc.page.evaluate(() => window.__qa.texts().filter(el => !el.closest('kbd')).map(el => parseFloat(getComputedStyle(el).fontSize))));
   const weights = uniq(await pc.page.evaluate(() => window.__qa.weights()));
   const odd = await pc.page.evaluate(() => window.__qa.texts().filter(el => !['400', '600'].includes(getComputedStyle(el).fontWeight)).map(el => window.__qa.name(el) + ' ' + getComputedStyle(el).fontWeight));
   assert.ok(sizes.length <= LIMIT.pcFontSizes, `大きさ${sizes.length}段: ${sizes.sort((a, b) => a - b).join(', ')}`);
@@ -366,7 +347,7 @@ check('P2', 'P2-8', '列の間は縦線でなく余白(24px以上)', async ({ pc
 check('P2', 'P2-9', 'メニューの項目名は、印(✓)の有無にかかわらず左端がそろう', async ({ pc }) => {
   const { page } = pc;
   await page.getByRole('button', { name: 'メモの操作', exact: true }).click(); await page.waitForTimeout(300);
-  const lefts = await page.evaluate(() => [...document.querySelectorAll('.memo-actions__panel button')].filter(b => window.__qa.vis(b)).map(b => Math.round(window.__qa.textLeft(b))));
+  const lefts = await page.evaluate(() => [...document.querySelectorAll('.memo-actions__panel button')].filter(b => window.__qa.vis(b) && !b.closest('.paragraph-spacing-menu')).map(b => Math.round(window.__qa.textLeft(b))));
   await page.keyboard.press('Escape'); await settle(page);
   assert.ok(uniq(lefts).length === 1, `左端が${uniq(lefts).join('・')}pxに分かれる`);
 });
@@ -407,30 +388,30 @@ check('P3', 'P3-1', '机に紙の目を敷き、強制配色では消す', async
 });
 check('P3', 'P3-2', '書き口に触れると墨の線が走り、離れると消える', async ({ pc }) => {
   const { page } = pc;
-  const sx = () => page.evaluate(() => { const t = getComputedStyle(document.querySelector('.entry-composer--desk .entry-composer__desk-fields'), '::after').transform; return t === 'none' ? 1 : +t.match(/matrix\(([^,]+)/)[1]; });
+  const sx = () => page.evaluate(() => { const t = getComputedStyle(document.querySelector('.desk-host[data-kind="paragraph"] .entry-composer__desk-fields'), '::after').transform; return t === 'none' ? 1 : +t.match(/matrix\(([^,]+)/)[1]; });
   const before = await sx();
-  await deskOf(page).focus(); await page.waitForTimeout(450);
+  await writerOf(page, 'paragraph').focus(); await page.waitForTimeout(450);
   const during = await sx();
   await settle(page);
   assert.ok(before < .05 && during > .95, `線の伸び ${before} → ${during}`);
 });
 check('P3', 'P3-3', '「置く」は書くまで沈み、書くと朱が灯る', async ({ pc }) => {
   const { page } = pc;
-  const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('.entry-composer--desk .entry-composer__submit')).backgroundColor);
-  await deskOf(page).fill(''); await page.waitForTimeout(250);
+  const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('.desk-host[data-kind="paragraph"] .entry-composer__submit')).backgroundColor);
+  await writerOf(page, 'paragraph').fill(''); await page.waitForTimeout(250);
   const empty = await bg();
-  await deskOf(page).fill('灯る'); await page.waitForTimeout(300);
+  await writerOf(page, 'paragraph').fill('灯る'); await page.waitForTimeout(300);
   const lit = await bg();
-  await deskOf(page).fill(''); await settle(page);
+  await writerOf(page, 'paragraph').fill(''); await settle(page);
   assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(empty), `空のときの地が${empty}`);
   const [r, g, b] = lit.match(/\d+/g).map(Number);
   assert.ok(r > 150 && g < 110 && b < 80, `書いたときの地が${lit}`);
 });
 check('P3', 'P3-4', '置いた字は朱から墨へ乾く(動きを減らす設定では最初から墨)', async ({ pc, browser }) => {
   const { page } = pc;
-  await write(page, 'sentence', '乾く字の確認');
-  const color = () => page.evaluate(() => { const row = [...document.querySelectorAll('.outline__item')].find(r => r.textContent.includes('乾く字の確認'));
-    return getComputedStyle(row.querySelector('.outline__content')).color; });
+  // 朱の印は書き口から置く段落と参考URLだけ。アウトラインは行の中で直接書くので、付けない
+  await write(page, 'paragraph', '乾く字の本文', { heading: '乾く字の確認' });
+  const color = () => page.locator('.entry-column--paragraph .entry-item').filter({ hasText: '乾く字の確認' }).first().locator('.entry-item__heading').evaluate(el => getComputedStyle(el).color);
   const wet = (await color()).match(/\d+/g).map(Number);
   await page.waitForTimeout(2100);
   const dry = (await color()).match(/\d+/g).map(Number);
@@ -438,9 +419,10 @@ check('P3', 'P3-4', '置いた字は朱から墨へ乾く(動きを減らす設�
   assert.ok(Math.abs(dry[0] - 35) <= 4 && Math.abs(dry[2] - 29) <= 4, `2秒後も墨にならない(${dry})`);
   const rm = await open(browser, PC, { reducedMotion: 'reduce' }, { seed: false });
   await rm.page.getByRole('button', { name: /新しいメモ/ }).first().click(); await rm.page.waitForURL(/\/memos\//);
-  await write(rm.page, 'sentence', '動かない確認');
-  const still = await rm.page.evaluate(() => { const row = [...document.querySelectorAll('.outline__item')].find(r => r.textContent.includes('動かない確認'));
-    const t = row.querySelector('.outline__content'); return { color: getComputedStyle(t).color, anim: getComputedStyle(t).animationName }; });
+  await rm.page.getByRole('textbox', { name: 'メモのタイトル', exact: true }).waitFor({ state: 'visible' });
+  await rm.page.waitForTimeout(500); // 題への自動フォーカスが済むのを待つ
+  await write(rm.page, 'paragraph', '動かない本文', { heading: '動かない確認' });
+  const still = await rm.page.locator('.entry-column--paragraph .entry-item').filter({ hasText: '動かない確認' }).first().locator('.entry-item__heading').evaluate(el => ({ color: getComputedStyle(el).color, anim: getComputedStyle(el).animationName }));
   await rm.context.close();
   assert.ok(still.anim === 'none' && /35, 33, 29/.test(still.color), `動きを減らす設定で${still.anim} / ${still.color}`);
 });

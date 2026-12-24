@@ -21,7 +21,7 @@
 .display-popover__trigger {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
   border: 0; border-radius: var(--radius-s); background: transparent;
-  color: var(--write-focus-subtle-ink); font: 500 13px/1 var(--font-sans); cursor: pointer;
+  color: var(--write-focus-subtle-ink); font: 400 13px/1 var(--font-sans); cursor: pointer;
 }
 .display-popover__trigger small { font-size: 10px; }
 .display-popover__trigger:hover, .display-popover:has(> :popover-open) > .display-popover__trigger {
@@ -50,7 +50,7 @@
 .display-stepper__control input {
   box-sizing: border-box; width: 34px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-s);
   background: transparent; color: var(--color-ink); text-align: center;
-  font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; appearance: textfield;
+  font: 400 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; appearance: textfield;
 }
 .display-stepper__control input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .display-popover__reset {
