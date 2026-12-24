@@ -130,11 +130,10 @@ export function EntryItem({
   const linkInputRef = useRef<HTMLInputElement | null>(null);
   const paragraphResizeFrameRef = useRef<number | null>(null);
   const paragraphCompositionRef = useRef(false);
-  const paragraphPreviewRef = useRef<HTMLDivElement | null>(null);
-  const paragraphPreviewButtonRef = useRef<HTMLDivElement | null>(null);
   const [paragraphRaw, setParagraphRaw] = useState(false);
-  const [paragraphNeedsFold, setParagraphNeedsFold] = useState(false);
-  const [paragraphExpanded, setParagraphExpanded] = useState(false);
+  const [paragraphView, setParagraphView] = useState<"heading" | "partial" | "full">("partial");
+  const headingOnly = paragraphView === "heading";
+  const showFirstLine = headingOnly && (!entry.heading.trim() || inOutlineGroup);
 
   const isParagraph = kind === "paragraph";
   const isReferenceUrl = kind === "word" && Boolean(entry.link_url.trim());
@@ -187,42 +186,9 @@ export function EntryItem({
     };
   }, []);
 
-  // 本文の表示高さを実測する。文字数ではなく、CSSと同じ行高・プレビュー行数で判定する。
-  // compactViewは既存の2行省略を維持し、編集時もこの表示制限を適用しない。
   useEffect(() => {
-    if (!isParagraph || compactView || isEditing) return;
-
-    const text = paragraphPreviewRef.current;
-    const button = paragraphPreviewButtonRef.current;
-    if (!text || !button) return;
-
-    const measure = () => {
-      const style = window.getComputedStyle(text);
-      const lineHeight = Number.parseFloat(style.lineHeight);
-      const foldLines = Number.parseFloat(style.getPropertyValue("--paragraph-fold-lines")) || 4;
-      if (!Number.isFinite(lineHeight)) return;
-      setParagraphNeedsFold(text.scrollHeight > lineHeight * foldLines + 1);
-    };
-
-    measure();
-    const observer = typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(measure)
-      : null;
-    observer?.observe(button);
-    observer?.observe(text);
-    if (text.firstElementChild) observer?.observe(text.firstElementChild);
-    window.addEventListener("resize", measure);
-
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [entry.content, isParagraph, compactView, isEditing, paragraphRaw, paragraphExpanded]);
-
-  useEffect(() => {
-    // 本文を更新した場合は、新しい内容の既定（省略）表示へ戻す。
-    setParagraphExpanded(false);
-  }, [entry.content]);
+    setParagraphView("partial");
+  }, [entry.id, entry.content]);
 
   const adjustParagraphTextareaHeight = ({ allowShrink = false } = {}) => {
     const textarea = contentInputRef.current;
@@ -902,18 +868,49 @@ export function EntryItem({
               </div>
             </div>
           ) : isParagraph ? (
-            <div className="entry-item__content paragraph-markdown-card" ref={paragraphPreviewButtonRef}>
+            <div className="entry-item__content paragraph-markdown-card">
               <div
-                ref={paragraphPreviewRef}
+                data-entry-actions=""
+                className="paragraph-view"
+                role="group"
+                aria-label="段落の表示範囲"
+                onClick={event => event.stopPropagation()}
+              >
+                {([
+                  ["heading", "見出しだけ", "M6 6l6 6 6-6 M5 17h14"],
+                  ["partial", "一部表示", "M4 6h16 M4 12h16 M4 18h2 M11 18h2 M18 18h2"],
+                  ["full", "全文表示", "M12 10V3 M8 7l4-4 4 4 M12 14v7 M8 17l4 4 4-4"],
+                ] as const).map(([mode, label, path]) => (
+                  <button key={mode} type="button"
+                    aria-pressed={paragraphView === mode}
+                    aria-controls={`paragraph-preview-${entry.id}`}
+                    title={mode === "heading" ? "折りたたむ（見出しがない場合は1行目）" : mode === "partial" ? "本文を最大4行分表示" : "全文を表示"}
+                    onClick={() => setParagraphView(mode)}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d={path} />
+                    </svg>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div
+                hidden={headingOnly && !showFirstLine}
                 id={`paragraph-preview-${entry.id}`}
                 data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}
-                className={`cf-paragraph-target paragraph-markdown-card__body${paragraphNeedsFold && !paragraphExpanded ? " paragraph-markdown-card__body--folded" : ""}`}
+                className={`cf-paragraph-target paragraph-markdown-card__body${paragraphView === "partial" ? " paragraph-markdown-card__body--folded" : ""}`}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest("a, button, input, [tabindex]") || window.getSelection()?.toString()) return;
                   beginContentEdit();
                 }}
               >
-                <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
+                {showFirstLine ? (
+                  <div className="paragraph-view-first-line">
+                    {entry.content.trimStart().split(/\r?\n/, 1)[0]}
+                  </div>
+                ) : headingOnly ? null : (
+                  <ParagraphMarkdown source={entry.content} raw={paragraphRaw} />
+                )}
               </div>
               <div data-entry-actions="" className="paragraph-markdown-card__actions">
                 {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
@@ -955,22 +952,6 @@ export function EntryItem({
               <span className="entry-item__content-text">{entry.content}</span>
             </button>
           )}
-
-          {isParagraph && paragraphNeedsFold ? (
-            <button
-              type="button"
-              className="entry-item__paragraph-toggle"
-              onClick={() => setParagraphExpanded((expanded) => !expanded)}
-              aria-expanded={paragraphExpanded}
-              aria-controls={`paragraph-preview-${entry.id}`}
-              aria-label={paragraphExpanded ? "段落を折りたたむ" : "段落の続きを読む"}
-            >
-              <span>{paragraphExpanded ? "折りたたむ" : "続きを読む・全文を表示"}</span>
-              <span className="entry-item__paragraph-toggle-chevron" aria-hidden="true">
-                {paragraphExpanded ? "⌃" : "⌄"}
-              </span>
-            </button>
-          ) : null}
 
           {isLegacyWord ? (
             <span className="entry-item__legacy-label">以前の単語</span>
