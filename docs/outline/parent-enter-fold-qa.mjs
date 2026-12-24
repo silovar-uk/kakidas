@@ -135,28 +135,34 @@ try {
     const text = el.querySelector(".outline__content");
     const a = marker.getBoundingClientRect();
     const b = text.getBoundingClientRect();
-    return { markerTop:a.top, textTop:b.top, markerHeight:a.height, textHeight:b.height,
+    // 2026-12-21から、番号は1行目の文字のベースラインにそろえる(文字サイズが違うので上端はそろわない)
+    const line = document.createRange(); line.selectNodeContents(text);
+    const firstLine = line.getClientRects()[0];
+    return { lineTop:firstLine.top, lineBottom:firstLine.bottom, markerBottom:a.bottom, markerTop:a.top, textTop:b.top, markerHeight:a.height, textHeight:b.height,
       markerLeft:a.left, markerRight:a.right, textLeft:b.left, textWidth:b.width,
       rowWidth:el.getBoundingClientRect().width, rowScrollWidth:el.scrollWidth,
       viewportWidth:window.innerWidth, textWhiteSpace:getComputedStyle(text).whiteSpace,
       textFlex:getComputedStyle(text).flex,
-      rowAlign:getComputedStyle(el).alignItems, markerAlign:getComputedStyle(marker).alignItems,
-      markerPaddingTop:parseFloat(getComputedStyle(marker).paddingTop) };
+      markerSelf:getComputedStyle(marker).alignSelf, textSelf:getComputedStyle(text).alignSelf };
   });
+  const onFirstLine = (g, label) => {
+    assert.ok(g.markerTop >= g.lineTop - 1 && g.markerBottom <= g.lineBottom + 1, `${label} marker sits on the first line ${JSON.stringify(g)}`);
+    assert.deepEqual([g.markerSelf, g.textSelf].map(v => v.replace("first ", "")), ["baseline", "baseline"], `${label} shares the first baseline`);
+  };
   const desktop = await geometry();
   assert.ok(desktop.textHeight > 45, "long text must actually wrap on desktop");
-  assert.ok(Math.abs(desktop.markerTop - desktop.textTop) <= 2, "desktop marker anchored to first line");
-  // Chromium may serialize the logical equivalent as "flow-start".
-  assert.ok(["flex-start", "flow-start"].includes(desktop.rowAlign), "row flex-start alignment");
-  assert.ok(["flex-start", "flow-start"].includes(desktop.markerAlign), "marker flex-start alignment");
+  onFirstLine(desktop, "desktop");
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = await geometry();
   console.log("NUMBER_GEOMETRY", JSON.stringify({ desktop, mobile }));
   assert.ok(mobile.textHeight > 70, "long text wraps on mobile");
-  assert.ok(Math.abs(mobile.markerTop - mobile.textTop) <= 2, "mobile marker anchored to first line");
-  assert.ok(mobile.markerHeight >= 44, "mobile marker retains 44px touch target");
-  assert.ok(mobile.markerPaddingTop >= 9, "mobile text and marker top padding align");
+  onFirstLine(mobile, "mobile");
+  // 押せる範囲は番号の箱でなく、折りたたみボタンの::beforeが受け持つ。
+  const target = await item("親").locator(".outline__marker--toggle").first().evaluate(el => {
+    const s = getComputedStyle(el, "::before"); return { width:parseFloat(s.width), height:parseFloat(s.height) };
+  });
+  assert.ok(target.width >= 44 && target.height >= 44, "mobile fold target retains 44px " + JSON.stringify(target));
   const rootMobile = await spacing(item("親"));
   const childMobile = await spacing(item("非常に長い文章"));
   nearFour(rootMobile.gap, "mobile parent gap stays 4px");
@@ -177,7 +183,9 @@ try {
     .some(row => row.getAttribute("aria-level") === "3"));
   const grandchild = await spacing(item("非常に長い文章"));
   nearFour(grandchild.gap, "grandchild gap stays 4px");
-  assert.ok(Math.abs(grandchild.textLeft - beforeDepth.textLeft - 16) <= 1,
+  const step = await page.locator(".entry-column--sentence .outline").evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue("--outline-indent-step")));
+  assert.ok(step >= 12, "one indent is clearly visible " + step);
+  assert.ok(Math.abs(grandchild.textLeft - beforeDepth.textLeft - step) <= 1,
     "deepening one level moves text by just one indent, never a label width");
   await page.setViewportSize({width:320,height:640});
   nearFour((await spacing(item("非常に長い文章"))).gap,"320px grandchild gap stays 4px");

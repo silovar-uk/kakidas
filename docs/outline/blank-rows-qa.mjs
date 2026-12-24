@@ -1,6 +1,7 @@
 // Intentional blank-row UX: isolated browser acceptance, never uses real user data.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { selectKind } from "../amu/kinds.mjs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 const base = process.env.PW_FROM ? pathToFileURL(resolve(process.env.PW_FROM) + "/").href : import.meta.url;
@@ -149,7 +150,8 @@ try {
   await page.goto(url);
   await page.getByRole("button", { name: /新しいメモ/ }).first().click();
   await page.waitForURL(address => address.pathname.startsWith("/memos/"));
-  await page.keyboard.press("Control+Shift+1");
+  // The new memo focuses its title a moment after the URL changes; wait until the outline really has focus.
+  await selectKind(page, "sentence");
   await pending.fill("最初の行");
   await pending.press("Enter");
   await page.locator(".outline__content").filter({ hasText: "最初の行" }).first().waitFor();

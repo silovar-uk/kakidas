@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {selectKind} from '../amu/kinds.mjs';
 
 const base=process.env.BASE_URL||'http://127.0.0.1:4173/';
 const out=process.env.OUT||'/tmp/kakidas-write-focus';
@@ -23,12 +24,14 @@ for(const v of tests){
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/新しいメモ/}).first().click();
   await page.waitForURL(/\/memos\//);
-  const desk=page.locator('.desk-host .entry-composer--desk').first();
-  await desk.waitFor({state:'visible'});
   await page.getByRole('textbox',{name:'メモのタイトル'}).fill('配色テスト：書く場所を主役にする');
+  // アウトラインは行そのものが書く場所、段落は書き口。段落の書き口に入った状態で明度を測る(140msの遷移後)。
+  await selectKind(page,'paragraph');
+  await page.locator('.desk-host[data-kind="paragraph"] textarea[aria-label="書く"]').focus();
+  await page.waitForTimeout(240);
   const evidence=await page.evaluate(()=>{
     const get=(s)=>{const el=document.querySelector(s);if(!el)return null;const c=getComputedStyle(el),r=el.getBoundingClientRect();return{background:c.backgroundColor,color:c.color,border:c.borderLeftColor,rect:{x:r.x,right:r.right,y:r.y,bottom:r.bottom},focused:el.matches(':focus-within')}};
-    return {desk:get('.desk-host .entry-composer--desk'),textarea:get('.entry-composer__textarea'),outline:get('.entry-column--sentence'),paragraph:get('.entry-column--paragraph'),word:get('.entry-column--word'),header:get('.entry-column--paragraph .entry-column__header h2'),viewport:innerWidth,scroll:document.documentElement.scrollWidth};
+    return {desk:get('.desk-host[data-kind="paragraph"] .entry-composer--desk'),textarea:get('.desk-host[data-kind="paragraph"] .entry-composer__textarea'),outline:get('.entry-column--sentence'),paragraph:get('.entry-column--paragraph'),word:get('.entry-column--word'),header:get('.entry-column--paragraph .entry-column__header h2'),viewport:innerWidth,scroll:document.documentElement.scrollWidth};
   });
   assert(evidence.desk,'Writing surface is missing');
   assert(evidence.textarea,'Writing textarea is missing');
@@ -36,16 +39,16 @@ for(const v of tests){
   assert(contrast('rgb(98,94,87)','rgb(246,245,242)')>=4.5,'Rest text contrast <4.5');
   assert(evidence.scroll<=evidence.viewport+2,'Horizontal overflow '+JSON.stringify(evidence));
   if(!v.mobile){
-    assert(luminance(evidence.desk.background)>luminance(evidence.paragraph.background),'Writing paper is not brighter than inactive column');
-    assert(luminance(evidence.outline.background)>luminance(evidence.paragraph.background),'Active column is not brighter');
-    await page.getByRole('button',{name:'段落を書く',exact:true}).first().click();
-    await page.locator('.entry-column--paragraph .desk-host .entry-composer--desk').waitFor({state:'visible'});
-    // 明度は140msで変わる。移動の瞬間ではなく遷移後の安定状態を測定する。
+    assert(luminance(evidence.desk.background)>luminance(evidence.paragraph.background),'Writing paper is not brighter than its column');
+    assert(luminance(evidence.outline.background)>=luminance(evidence.paragraph.background),'Outline is a writing surface too and must not be darker');
+    // 書き口を離れると、空の書き口は静かになる
+    await selectKind(page,'sentence');
+    await page.mouse.move(2,2);
     await page.waitForTimeout(240);
-    const moved=await page.evaluate(()=>({active:getComputedStyle(document.querySelector('.entry-column--paragraph')).backgroundColor,other:getComputedStyle(document.querySelector('.entry-column--sentence')).backgroundColor}));
-    assert(luminance(moved.active)>luminance(moved.other),'Light did not follow the moved writing surface: '+JSON.stringify(moved));
+    const rest=await page.evaluate(()=>getComputedStyle(document.querySelector('.desk-host[data-kind="paragraph"] .entry-composer--desk')).backgroundColor);
+    assert(luminance(rest)<luminance(evidence.desk.background),'Empty paragraph desk stays lit after leaving: '+rest);
   }else{
-    assert(luminance(evidence.desk.background)>luminance(evidence.outline.background),'Mobile writing surface is not brighter than list');
+    assert(luminance(evidence.desk.background)>luminance(evidence.paragraph.background),'Mobile writing surface is not brighter than list');
     await page.getByRole('tab',{name:/^段落/}).first().click();
     assert.equal(await page.locator('.editor-tab--active').count(),1,'Mobile tab activation lost');
   }

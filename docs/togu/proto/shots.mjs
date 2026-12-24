@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { selectKind, openMargin } from '../../amu/kinds.mjs';
+import { selectKind, writerOf, writeEntryWithDetails, openRowSheet, selectShelf, fillTitle, openMargin } from '../../amu/kinds.mjs';
 
 const { chromium } = createRequire(process.env.PW_FROM ? pathToFileURL(resolve(process.env.PW_FROM) + '/').href : import.meta.url)('playwright');
 const URL0 = process.env.BASE_URL || 'https://kakidas-3gqw.vercel.app/';
@@ -27,29 +27,7 @@ const SAMPLE = {
   title: '10/11 日「書く道具の仕立て直し」',
 };
 
-const desk = page => page.getByRole('textbox', { name: '書く', exact: true });
-async function write(page, kind, text, { heading = '', tag = '', note = '' } = {}) {
-  await selectKind(page, kind);
-  // スマホは、添える道具を書きかけがあるときだけ出す。先に本文を打つ。
-  await desk(page).fill(text);
-  if (tag) {
-    try {
-      await page.getByRole('button', { name: 'タグを付ける', exact: true }).click();
-      await page.getByRole('textbox', { name: '項目タグ', exact: true }).fill(tag);
-      await page.getByRole('textbox', { name: '項目タグ' }).press('Enter');
-    } catch (e) { console.log('tag失敗', e.message.split('\n')[0]); }
-  }
-  if (note) {
-    try {
-      await page.getByRole('button', { name: '気持ち・備考を付ける', exact: true }).click();
-      await page.getByRole('textbox', { name: '気持ち・備考', exact: true }).fill(note);
-      await page.locator('.entry-composer__meta-apply').first().click();
-    } catch (e) { console.log('note失敗', e.message.split('\n')[0]); }
-  }
-  if (heading) await page.getByRole('textbox', { name: '段落の見出し', exact: true }).fill(heading);
-  await desk(page).press(kind === 'paragraph' ? 'Control+Enter' : 'Enter');
-  await page.waitForTimeout(350);
-}
+const write = writeEntryWithDetails;
 
 const MEASURE = `(() => {
   const vis = (el) => {
@@ -144,24 +122,20 @@ async function prepare(context) {
 async function seedMemo(page, rich) {
   await page.getByRole('button', { name: /新しいメモ/ }).first().click();
   await page.waitForURL(/\/memos\//);
-  const title = page.getByRole('textbox', { name: 'メモのタイトル', exact: true });
-  await title.waitFor({ state: 'visible' });
-  await title.fill(SAMPLE.title);
-  await title.press('Tab');
+  await fillTitle(page, SAMPLE.title);
   if (!rich) return;
+  // 見本はPCの幅で作り、撮る前に元の幅へ戻す(行の詳細はPCの小窓から付けるため)
+  const size = page.viewportSize();
+  if (size.width < 921) await page.setViewportSize(PC);
   for (const u of SAMPLE.urls) await write(page, 'url', u);
   for (const [i, s] of SAMPLE.sentences.entries()) await write(page, 'sentence', s, i === 1 ? { tag: '設計', note: 'あとで確認したい' } : i === 3 ? { tag: '設計' } : {});
   for (const [h, p] of SAMPLE.paragraphs) await write(page, 'paragraph', p, { heading: h });
-  try {
-    const done = page.getByRole('region', { name: 'アウトライン', exact: true }).locator('.outline__item-wrap').filter({ hasText: SAMPLE.done }).first();
-    // v0.8.0: 完了は項目の詳細(PCは行のそばの小窓、スマホは操作シート)から
-    const mobile = await page.evaluate(() => matchMedia('(max-width: 920px)').matches);
-    if (mobile) await selectKind(page, 'sentence');
-    await done.hover();
-    await done.getByRole('button', { name: mobile ? 'この項目の操作' : '項目の詳細' }).click({ timeout: 4000 });
-    await (mobile ? page.getByRole('dialog') : page.getByRole('dialog', { name: '項目の詳細' })).getByRole('button', { name: /^完了(にする)?$/ }).first().click({ timeout: 4000 });
-    await page.waitForTimeout(400);
-  } catch (e) { console.log('完了失敗', e.message.split('\n')[0]); }
+  const done = page.getByRole('region', { name: 'アウトライン', exact: true }).locator('.outline__item-wrap').filter({ hasText: SAMPLE.done }).first();
+  await done.hover();
+  await done.getByRole('button', { name: '項目の詳細' }).click();
+  await page.getByRole('dialog', { name: '項目の詳細' }).getByRole('button', { name: '完了にする', exact: true }).click();
+  await page.waitForTimeout(400);
+  if (size.width < 921) { await page.setViewportSize(size); await page.waitForTimeout(400); }
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -207,16 +181,16 @@ try {
       await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     } catch (e) { console.log('詳細失敗', e.message.split('\n')[0]); }
     await page.mouse.move(2, 2);
-    // 書き口(段落に育てる)
-    await desk(page).click();
+    // 段落の書き口
+    await selectKind(page, 'paragraph');
     await page.keyboard.type('育つ一行目');
-    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Enter');
     await page.keyboard.type('二行目');
     await page.waitForTimeout(400);
-    const db = await page.locator('.entry-composer--desk').first().boundingBox();
+    const db = await page.locator('.desk-host[data-kind="paragraph"]').boundingBox();
     await shot(page, 'pc-05-desk-paragraph.png', { clip: { x: 0, y: 0, width: 1366, height: Math.min(633, (db?.y || 0) + (db?.height || 200) + 60) } });
     results.pcDeskParagraph = await page.evaluate(RECTS + `(${JSON.stringify(['.entry-composer--desk', '.entry-composer__desk-heading--open input', '.entry-composer__textarea', '.entry-composer__hint', '.entry-composer__meta-row'])})`);
-    await desk(page).fill('');
+    await writerOf(page, 'paragraph').fill('');
     await page.keyboard.press('Escape');
     // メモの操作
     await page.getByRole('button', { name: 'メモの操作', exact: true }).click(); await page.waitForTimeout(300);
@@ -263,12 +237,12 @@ try {
     for (const [kind, label] of Object.entries(LABEL)) {
       try { await page.getByRole('tab', { name: new RegExp('^' + label) }).first().click(); await page.waitForTimeout(400); await page.evaluate(() => (document.scrollingElement.scrollTop = 0)); await shot(page, `se-02-editor-${kind}.png`); } catch (e) { console.log('tab失敗', kind, e.message.split('\n')[0]); }
     }
-    await page.getByRole('tab', { name: /^アウトライン/ }).first().click(); await page.waitForTimeout(300);
+    await selectShelf(page, 'sentence'); await page.waitForTimeout(300);
     await page.evaluate(() => (document.scrollingElement.scrollTop = 0));
     results.seEditor = await page.evaluate(MEASURE);
     results.seEditorRects = await page.evaluate(RECTS + `(${JSON.stringify(['.editor-header--shitate', '.editor-tabs', '.entry-composer--desk', '.entry-composer__textarea', '.entry-composer__submit', '.entry-column__header', '.entry-item', '.entry-item__structure-button'])})`);
     await shot(page, 'se-03-editor-full.png', { fullPage: true });
-    try { await page.locator('.outline__item-wrap').filter({ hasText: SAMPLE.sentences[1] }).first().getByRole('button', { name: 'この項目の操作', exact: true }).click(); await page.waitForTimeout(500); await shot(page, 'se-04-action-sheet.png'); results.seSheet = await page.evaluate(MEASURE); await page.keyboard.press('Escape'); await page.waitForTimeout(300); } catch (e) { console.log('シート失敗', e.message.split('\n')[0]); }
+    try { await openRowSheet(page, SAMPLE.sentences[1]); await page.waitForTimeout(500); await shot(page, 'se-04-action-sheet.png'); results.seSheet = await page.evaluate(MEASURE); await page.keyboard.press('Escape'); await page.waitForTimeout(300); } catch (e) { console.log('シート失敗', e.message.split('\n')[0]); }
     try { await page.getByRole('button', { name: 'メモの操作', exact: true }).click(); await page.waitForTimeout(400); await shot(page, 'se-05-memo-menu.png'); await page.keyboard.press('Escape'); await page.waitForTimeout(300); } catch (e) { console.log('メニュー失敗', e.message.split('\n')[0]); }
     try { const b = page.locator('.memo-actions__backdrop'); if (await b.count() && await b.isVisible()) await b.click(); } catch {}
     try { await openMargin(page); await page.waitForTimeout(500); await shot(page, 'se-06-yohaku.png'); await page.keyboard.press('Escape'); await page.waitForTimeout(300); } catch (e) { console.log('余白失敗', e.message.split('\n')[0]); }
