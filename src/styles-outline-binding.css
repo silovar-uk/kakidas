@@ -3,10 +3,15 @@
 .paragraph-binding-control svg { width:13px; height:13px; flex:none; }
 .paragraph-binding-control[data-bound="true"] { color:var(--color-shu-ink); }
 .paragraph-linked-view-toggle {
-  box-sizing:border-box; border:1px solid var(--color-line-strong); border-radius:5px; min-height:27px;
-  padding:3px 7px; font:600 11px/1.25 var(--font-sans); background:var(--color-sheet); color:var(--color-ink-2); cursor:pointer;
+  order:3; flex:0 0 auto; height:28px; padding:0 7px; border:0; border-radius:var(--radius-s);
+  font:400 11px/1 var(--font-sans); white-space:nowrap; background:transparent; color:var(--write-focus-subtle-ink); cursor:pointer;
 }
-.paragraph-linked-view-toggle[aria-pressed="true"] { background:var(--color-shu-wash); color:var(--color-shu-ink); border-color:var(--color-shu); }
+.paragraph-linked-view-toggle:hover { background:var(--color-hover); color:var(--color-ink); }
+.paragraph-linked-view-toggle[aria-pressed="true"] { background:var(--color-shu-wash); color:var(--color-shu-ink); font-weight:600; }
+.paragraph-linked-view-toggle:focus-visible { outline:2px solid var(--color-ink); outline-offset:-2px; }
+/* 余白は件数の右で一度だけ取り、操作は右端に揃える。 */
+.entry-column--paragraph .entry-column__count { margin-right:auto; }
+.entry-column--paragraph :is(.entry-column__collapse-toggle, .entry-column__header-menu) { margin-left:0; }
 .paragraph-linked-outline { min-width:0; }
 .paragraph-linked-section { min-width:0; border-bottom:1px solid var(--color-line); }
 .paragraph-linked-section[data-linked-depth="1"] { --binding-indent:10px; }
@@ -52,7 +57,7 @@ span.entry-item__bind { cursor:default; width:auto; white-space:nowrap; }
 .paragraph-link-dialog footer { justify-content:flex-end; }
 .paragraph-link-dialog button.paragraph-link-dialog__submit { background:var(--color-shu-wash); color:var(--color-shu-ink); border-color:var(--color-shu); font-weight:600; }
 @media(max-width:920px) {
-  .paragraph-linked-view-toggle { min-height:34px; }
+  .paragraph-linked-view-toggle { height:36px; }
   .paragraph-link-dialog button,.paragraph-link-dialog__option { min-height:40px; }
 }
 

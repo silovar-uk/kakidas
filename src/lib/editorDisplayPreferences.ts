@@ -15,12 +15,17 @@ export const clampInteger = (value: number, min: number, max: number) =>
 const validNumber = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === "number" && Number.isFinite(value) ? clampInteger(value,min,max) : fallback;
 
-export function readEditorDisplay(): EditorDisplay {
+/** 画面幅に応じた標準値。「標準に戻す」と初回の読み込みで共用する。 */
+export function defaultEditorDisplay(): EditorDisplay {
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 920px)").matches;
-  const defaults: EditorDisplay = {
+  return {
     paragraphSpacing: 6, outlineSpacing: mobile ? 0 : 1,
     paragraphFontSize: mobile ? 16 : 15, outlineFontSize: mobile ? 15 : 14,
   };
+}
+
+export function readEditorDisplay(): EditorDisplay {
+  const defaults = defaultEditorDisplay();
   try {
     const legacyParagraph = window.localStorage.getItem("kakidas.paragraph-spacing.v1");
     if (legacyParagraph === "normal") defaults.paragraphSpacing = 12;
