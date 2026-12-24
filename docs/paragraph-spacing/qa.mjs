@@ -16,16 +16,38 @@ try {
   assert.equal(await editor.getAttribute("data-paragraph-spacing"), "6");
   const outline = page.locator(".entry-column--sentence");
   const field = (pane, name) => pane.getByRole("spinbutton",{name,exact:true});
+  // 文字サイズと絞りは、見出しの「Aa」を押したときだけ出る。
+  const openDisplay = async pane => {
+    const panel = pane.locator(".display-popover__panel");
+    if (!await panel.isVisible()) await pane.locator(".display-popover__trigger").click();
+    await panel.waitFor({state:"visible"});
+    return panel;
+  };
+  const closeDisplay = async pane => {
+    await page.keyboard.press("Escape");
+    await pane.locator(".display-popover__panel").waitFor({state:"hidden"});
+  };
+  const readNumber = async (pane, name) => {
+    await openDisplay(pane);
+    const value = await field(pane,name).inputValue();
+    await closeDisplay(pane);
+    return value;
+  };
   const setNumber = async (pane, name, value, attr) => {
+    await openDisplay(pane);
     const input = field(pane,name);
     await input.fill(String(value));
     await input.press("Enter");
     await page.waitForFunction(({attr,value})=>document.querySelector(".editor-page")?.getAttribute(attr)===String(value),{attr,value});
     assert.equal(await input.inputValue(),String(value));
+    await closeDisplay(pane);
   };
-  for (const name of ["絞り","文字サイズ"]) {
-    await field(column,`段落の${name}（px）`).waitFor({state:"visible"});
-    await field(outline,`アウトラインの${name}（px）`).waitFor({state:"visible"});
+  for (const [pane,label] of [[column,"段落"],[outline,"アウトライン"]]) {
+    assert.equal(await pane.getByRole("spinbutton").count(),0,"display controls stay folded");
+    await openDisplay(pane);
+    for (const name of ["絞り","文字サイズ"]) await field(pane,`${label}の${name}（px）`).waitFor({state:"visible"});
+    await closeDisplay(pane);
+    assert.ok(await pane.locator(".display-popover__trigger").evaluate(el=>el===document.activeElement),"focus returns to trigger");
   }
   for (const source of ["絞りテストA\n\n\n\n次の段落", "絞りテストB"]) {
     await selectKind(page,"paragraph");
@@ -130,9 +152,9 @@ try {
   await page.reload();
   await column.locator(".entry-item").filter({hasText:"絞りテストA"}).waitFor();
   assert.equal(await editor.getAttribute("data-paragraph-spacing"),"7");
-  assert.equal(await field(column,"段落の文字サイズ（px）").inputValue(),"20");
-  assert.equal(await field(outline,"アウトラインの絞り（px）").inputValue(),"-12");
-  assert.equal(await field(outline,"アウトラインの文字サイズ（px）").inputValue(),"21");
+  assert.equal(await readNumber(column,"段落の文字サイズ（px）"),"20");
+  assert.equal(await readNumber(outline,"アウトラインの絞り（px）"),"-12");
+  assert.equal(await readNumber(outline,"アウトラインの文字サイズ（px）"),"21");
   assert.deepEqual(await snapshot(),before);
   assert.deepEqual(await outlineSnapshot(),outlineBefore);
 
@@ -156,7 +178,7 @@ try {
   await setNumber(column,"段落の文字サイズ（px）",18,"data-paragraph-font-size");
   assert.equal((await metrics()).font,"18px");
   await page.getByRole("tab",{name:/^アウトライン/}).first().click();
-  await field(outline,"アウトラインの絞り（px）").waitFor({state:"visible"});
+  await outline.locator(".display-popover__trigger").waitFor({state:"visible"});
   await setNumber(outline,"アウトラインの絞り（px）",8,"data-outline-spacing");
   const mobileRoomy=await outlineMetrics();
   await setNumber(outline,"アウトラインの絞り（px）",1,"data-outline-spacing");
@@ -171,9 +193,36 @@ try {
 
   assert.deepEqual(await outlineSnapshot(),outlineBefore);
   await page.setViewportSize({width:320,height:844});
-  const controls = outline.getByRole("group",{name:"アウトラインの表示調整",exact:true});
-  assert.ok(await controls.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const controls = await openDisplay(outline);
+  assert.ok(await controls.evaluate(el=>{const r=el.getBoundingClientRect();return el.scrollWidth<=el.clientWidth+1&&r.left>=0&&r.right<=innerWidth}),"display popover fits 320px");
+  await outline.getByRole("button",{name:"アウトラインの文字サイズ（px）を1上げる",exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector(".editor-page")?.getAttribute("data-outline-font-size")==="18");
+  await outline.getByRole("button",{name:"標準に戻す",exact:true}).click();
+  await page.waitForFunction(()=>{const e=document.querySelector(".editor-page");return e?.getAttribute("data-outline-font-size")==="15"&&e.getAttribute("data-outline-spacing")==="0"});
+  await closeDisplay(outline);
+  await setNumber(outline,"アウトラインの絞り（px）",-12,"data-outline-spacing");
   await assertActionsFit(outline,".outline__actions button");
+  // 表示範囲：4行を超えたときだけ続きを示す。操作は本文の下の1段に収まる。
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("tab",{name:/^段落/}).first().click();
+  const long=column.locator(".entry-item").filter({hasText:"絞りテストA"}).first();
+  const short=column.locator(".entry-item").filter({hasText:"絞りテストB"}).first();
+  const body=long.locator(".paragraph-markdown-card__body");
+  await long.locator(".paragraph-markdown-card__body[data-clipped]").waitFor();
+  assert.equal(await short.locator("[data-clipped]").count(),0);
+  assert.ok(await long.locator(".paragraph-markdown-card__actions").evaluate(el=>{
+    const mids=[...el.children].map(c=>c.getBoundingClientRect()).filter(r=>r.width).map(r=>r.top+r.height/2);
+    return Math.max(...mids)-Math.min(...mids)<4;
+  }),"view switch and actions share one row at 390px");
+  const partialHeight=(await body.boundingBox()).height;
+  await long.getByRole("button",{name:"全文表示",exact:true}).click();
+  await long.locator("[data-clipped]").waitFor({state:"detached"});
+  assert.ok((await body.boundingBox()).height>partialHeight);
+  await long.getByRole("button",{name:"見出しだけ",exact:true}).click();
+  await long.locator(".paragraph-view-first-line").waitFor();
+  await long.getByRole("button",{name:"一部表示",exact:true}).click();
+  await long.locator("[data-clipped]").waitFor();
+
   // Explicit relationships: attach already-written paragraphs, render in outline order,
   // rename by ID and unlink without losing body.
   await page.setViewportSize({width:1366,height:768});
@@ -223,6 +272,6 @@ try {
   await column.locator(`[data-linked-outline-id="${rowId}"]`).waitFor({state:"hidden"});
   assert.ok((await first.textContent()).includes("改名したアウトライン"));
   console.log("OK explicit paragraph binding, rename, unlink, persistence, linked view");
-  console.log("OK display controls: visible numeric spacing/font for both panes, legacy presets, persistence, data/hierarchy, mobile layout");
+  console.log("OK display controls: folded numeric spacing/font for both panes, legacy presets, persistence, data/hierarchy, mobile layout");
   await context.close();
 } finally { await browser.close(); }

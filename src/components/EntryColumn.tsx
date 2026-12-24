@@ -1287,7 +1287,6 @@ export function EntryColumn({
       data-cf-memo={kind==="word"?undefined:memoId}
       data-display-mode={outlineLinkedView ? "outline_linked" : displayMode}
       data-order-locked={isTagOrderLocked}
-      data-display-controls={kind !== "word" && displayFontSize !== undefined ? "true" : undefined}
     >
       <button
         type="button"
@@ -1345,7 +1344,16 @@ export function EntryColumn({
           >
             {openEntries.length}
           </span>
+          {kind === "paragraph" && onToggleOutlineLinkedView ? (
+            <button className="paragraph-linked-view-toggle" type="button" aria-pressed={Boolean(outlineLinkedView)}
+              onClick={onToggleOutlineLinkedView} title="段落をアウトラインの項目ごとにまとめて表示">アウトライン順</button>
+          ) : null}
           {kind !== "word" ? <FormatQuickButton memoId={memoId} target={kind === "sentence" ? "outline" : "paragraphHeading"}/> : null}
+          {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
+            <ColumnDisplayControls kind="paragraph" spacing={paragraphSpacing} fontSize={displayFontSize} onSpacing={onParagraphSpacing} onFontSize={onDisplayFontSize} />
+          ) : kind === "sentence" && outlineSpacing !== undefined && onOutlineSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
+            <ColumnDisplayControls kind="sentence" spacing={outlineSpacing} fontSize={displayFontSize} onSpacing={onOutlineSpacing} onFontSize={onDisplayFontSize} />
+          ) : null}
           <div className="entry-column__header-menu" ref={headerMenuRef}>
             <button type="button" className="entry-column__more" aria-label={`${ENTRY_KIND_LABEL[kind]}の操作`}
               aria-expanded={isHeaderMenuOpen} onClick={() => setIsHeaderMenuOpen(o => !o)}><MoreIcon /></button>
@@ -1376,12 +1384,6 @@ export function EntryColumn({
           </div>
         </div>
       </div>
-
-      {kind === "paragraph" && paragraphSpacing !== undefined && onParagraphSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
-        <ColumnDisplayControls kind="paragraph" spacing={paragraphSpacing} fontSize={displayFontSize} onSpacing={onParagraphSpacing} onFontSize={onDisplayFontSize} outlineLinkedView={outlineLinkedView} onToggleOutlineLinkedView={onToggleOutlineLinkedView}/>
-      ) : kind === "sentence" && outlineSpacing !== undefined && onOutlineSpacing && displayFontSize !== undefined && onDisplayFontSize ? (
-        <ColumnDisplayControls kind="sentence" spacing={outlineSpacing} fontSize={displayFontSize} onSpacing={onOutlineSpacing} onFontSize={onDisplayFontSize}/>
-      ) : null}
 
       <div className="entry-list" aria-live="polite">
         {kind === "word" && !compactView ? (

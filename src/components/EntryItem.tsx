@@ -13,6 +13,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { useIsClipped } from "../hooks/useIsClipped";
+import { ParagraphViewSwitch, type ParagraphView } from "./ParagraphViewSwitch";
 import { MobileParagraphEditorSheet } from "./MobileParagraphEditorSheet";
 import { formatEntryCreatedAt } from "../lib/formatDate";
 import { getEntryTagToneClassName } from "../lib/entryTagGroups";
@@ -131,7 +133,8 @@ export function EntryItem({
   const paragraphResizeFrameRef = useRef<number | null>(null);
   const paragraphCompositionRef = useRef(false);
   const [paragraphRaw, setParagraphRaw] = useState(false);
-  const [paragraphView, setParagraphView] = useState<"heading" | "partial" | "full">("partial");
+  const [paragraphView, setParagraphView] = useState<ParagraphView>("partial");
+  const paragraphBodyRef = useRef<HTMLDivElement | null>(null);
   const headingOnly = paragraphView === "heading";
   const showFirstLine = headingOnly && (!entry.heading.trim() || inOutlineGroup);
 
@@ -151,6 +154,11 @@ export function EntryItem({
     ? getReferenceFaviconUrl(openableLinkUrl)
     : "";
   const isEditing = editMode !== null;
+  const paragraphClipped = useIsClipped(
+    paragraphBodyRef,
+    kind === "paragraph" && paragraphView === "partial" && !isEditing,
+    `${paragraphRaw}:${entry.content}`,
+  );
 
   useEffect(() => {
     if (!isEditing) {
@@ -870,31 +878,8 @@ export function EntryItem({
           ) : isParagraph ? (
             <div className="entry-item__content paragraph-markdown-card">
               <div
-                data-entry-actions=""
-                className="paragraph-view"
-                role="group"
-                aria-label="段落の表示範囲"
-                onClick={event => event.stopPropagation()}
-              >
-                {([
-                  ["heading", "見出しだけ", "M6 6l6 6 6-6 M5 17h14"],
-                  ["partial", "一部表示", "M4 6h16 M4 12h16 M4 18h2 M11 18h2 M18 18h2"],
-                  ["full", "全文表示", "M12 10V3 M8 7l4-4 4 4 M12 14v7 M8 17l4 4 4-4"],
-                ] as const).map(([mode, label, path]) => (
-                  <button key={mode} type="button"
-                    aria-pressed={paragraphView === mode}
-                    aria-controls={`paragraph-preview-${entry.id}`}
-                    title={mode === "heading" ? "折りたたむ（見出しがない場合は1行目）" : mode === "partial" ? "本文を最大4行分表示" : "全文を表示"}
-                    onClick={() => setParagraphView(mode)}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d={path} />
-                    </svg>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div
+                ref={paragraphBodyRef}
+                data-clipped={paragraphClipped || undefined}
                 hidden={headingOnly && !showFirstLine}
                 id={`paragraph-preview-${entry.id}`}
                 data-cf={formatFlags(bodyFormat)} style={formatVariables(bodyFormat)}
@@ -913,6 +898,7 @@ export function EntryItem({
                 )}
               </div>
               <div data-entry-actions="" className="paragraph-markdown-card__actions">
+                <ParagraphViewSwitch value={paragraphView} controls={`paragraph-preview-${entry.id}`} onChange={setParagraphView} />
                 {onLinkParagraph ? <button type="button" className="paragraph-markdown__action paragraph-binding-control" data-bound={Boolean(boundRow)}
                   aria-label={boundRow ? "段落の紐づけを変更" : "アウトラインに紐づける"} title={boundRow ? "紐づけ先を変更・解除" : "アウトラインに紐づける"}
                   disabled={disabled} onClick={event => { event.stopPropagation(); onLinkParagraph(entry.id); }}><LinkIcon /></button> : null}
