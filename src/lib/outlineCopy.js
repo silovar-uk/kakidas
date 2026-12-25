@@ -12,7 +12,7 @@ const normalizeContent = (value) => stripOutlineEmphasis(String(value ?? ""))
   .trim();
 
 export function buildOutlineCopy(rows, { mode, rootId = null, includeCompleted = false } = {}) {
-  if (mode !== "outliner" && mode !== "textMemo") throw new Error("コピー形式を指定してください。");
+  if (mode !== "outliner" && mode !== "textMemo" && mode !== "bullets") throw new Error("コピー形式を指定してください。");
   const byId = new Map(rows.map(row => [row.id, row]));
   if (rootId !== null && !byId.has(rootId)) {
     return { text: "", count: 0 };
@@ -63,6 +63,8 @@ export function buildOutlineCopy(rows, { mode, rootId = null, includeCompleted =
   // Plain blank lines remain presentation whitespace on paste, never phantom items.
   const text = prepared.map(node => mode === "outliner"
     ? "\t".repeat(node.depth) + (node.content || "•")
+    : mode === "bullets"
+    ? "  ".repeat(node.depth) + "・" + node.content
     : "  ".repeat(node.depth) + node.numbers.join(".") + (node.depth === 0 ? "." : "") + " " + (node.content || "•")
   ).join("\n");
 
