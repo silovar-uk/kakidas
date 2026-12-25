@@ -4,7 +4,7 @@
  *
  * すべての出力は文字列として生成し、保存された項目を変更しない。
  */
-import { stripOutlineEmphasis } from "./outlineEmphasis.js";
+import { splitOutlineHeading, stripOutlineEmphasis } from "./outlineEmphasis.js";
 
 const normalizeContent = (value) => stripOutlineEmphasis(String(value ?? ""))
   .replace(/[\r\n]+/g, " ")
@@ -12,7 +12,7 @@ const normalizeContent = (value) => stripOutlineEmphasis(String(value ?? ""))
   .trim();
 
 export function buildOutlineCopy(rows, { mode, rootId = null, includeCompleted = false } = {}) {
-  if (mode !== "outliner" && mode !== "textMemo" && mode !== "bullets") throw new Error("コピー形式を指定してください。");
+  if (mode !== "outliner" && mode !== "textMemo" && mode !== "bullets" && mode !== "plainText") throw new Error("コピー形式を指定してください。");
   const byId = new Map(rows.map(row => [row.id, row]));
   if (rootId !== null && !byId.has(rootId)) {
     return { text: "", count: 0 };
@@ -34,6 +34,16 @@ export function buildOutlineCopy(rows, { mode, rootId = null, includeCompleted =
   const inScope = row => rootId === null || row.id === rootId ||
     allParents.get(row.id).includes(rootId);
   const included = rows.filter(row => inScope(row) && (includeCompleted || !row.is_completed));
+  if (mode === "plainText") {
+    const items = included.map(row => String(row.content ?? "")
+      .split(/\r\n?|\n/)
+      .map(line => splitOutlineHeading(stripOutlineEmphasis(line).trim()).heading.replace(/\t/g, " ").trim())
+      .filter(Boolean)
+      .join("\n")
+    ).filter(Boolean);
+    return { text: items.join("\n"), count: items.length };
+  }
+
   const includedIds = new Set(included.map(row => row.id));
   const siblingCount = new Map();
   const nodesById = new Map();

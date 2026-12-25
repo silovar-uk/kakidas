@@ -1378,6 +1378,10 @@ export function EntryColumn({
                     onClick={() => {setIsHeaderMenuOpen(false);void onCopyOutline("bullets");}}>
                     <CopyIcon />全体をコピー：テキストメモ用（箇条書き）
                   </button>
+                  <button role="menuitem" disabled={disabled || isCopying || copyableEntryCount === 0}
+                    onClick={() => {setIsHeaderMenuOpen(false);void onCopyOutline("plainText");}}>
+                    <CopyIcon />全体をコピー：文字のみ（改行のみ）
+                  </button>
                 </>
               ) : (
                 <button role="menuitem" onClick={() => {void handleCopy();setIsHeaderMenuOpen(false)}}><CopyIcon />{ENTRY_KIND_LABEL[kind]}をコピー</button>

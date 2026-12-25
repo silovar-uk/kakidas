@@ -1,5 +1,5 @@
 import type { EntryTreeNode } from "../types/memo";
-export type OutlineCopyMode = "outliner" | "textMemo" | "bullets";
+export type OutlineCopyMode = "outliner" | "textMemo" | "bullets" | "plainText";
 export type OutlineCopyResult = {
   text: string;
   count: number;

@@ -194,6 +194,7 @@ export function EntryActionsPanel({
             <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onCopyBranch?.(entry.id, "outliner"))}>アウトライナー用 <span aria-hidden="true">↳</span></button>
             <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onCopyBranch?.(entry.id, "textMemo"))}>テキストメモ用 <span aria-hidden="true">1.1</span></button>
             <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onCopyBranch?.(entry.id, "bullets"))}>箇条書き <span aria-hidden="true">・</span></button>
+            <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onCopyBranch?.(entry.id, "plainText"))}>文字のみ（改行のみ）</button>
           </div>
         ) : null}
         {!isReferenceUrl ? (

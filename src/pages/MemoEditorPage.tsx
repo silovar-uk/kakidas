@@ -985,7 +985,7 @@ export function MemoEditorPage() {
     try {
       if (mode === "outliner") await copyOutlineToClipboard(result.text);
       else await copyToClipboard(result.text);
-      const label = mode === "outliner" ? "アウトライナー用（Tab階層）" : mode === "bullets" ? "テキストメモ用（箇条書き）" : "テキストメモ用（階層番号）";
+      const label = mode === "plainText" ? "文字のみ（改行のみ）" : mode === "outliner" ? "アウトライナー用（Tab階層）" : mode === "bullets" ? "テキストメモ用（箇条書き）" : "テキストメモ用（階層番号）";
       const range = rootId === null ? "全体" : "この項目以下";
       setNotice(`アウトライン${range}・${result.count}件を${label}でコピーしました。`);
       return true;
