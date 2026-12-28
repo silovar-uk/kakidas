@@ -9,6 +9,7 @@ import { EntryInspector, type EntryActions, type RowMove, type RowMoveState } fr
 import { EntryMetaCard, type EntryMetaKind } from "./EntryMetaCard";
 import { outlineHeadingText, type OutlineBindings } from "../lib/outlineBinding";
 import { fetchReferenceTitle } from "../lib/referenceTitle";
+import { resolveReferenceTitlePatch } from "../lib/referenceTitlePatch.js";
 import { MoreIcon, CopyIcon } from "./icons";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -44,6 +45,7 @@ import {
   type EntryKind,
   type EntryInsertPosition,
   type EntryUpdate,
+  type EntryUpdateOptions,
   type EntryTreeNode,
   ENTRY_KIND_LABEL,
   getEntryTagKey,
@@ -125,7 +127,7 @@ type EntryColumnProps = {
   onLinkOutlineParagraph?: (rowId: string) => void;
   outlineLinkedView?: boolean;
   onToggleOutlineLinkedView?: () => void;
-  /** 参考URLの「アウトラインに引く」。 */
+  /** 参考URLの「アウトライン紐づけ」。 */
   onPullToOutline?: (entryId: string) => void;
   /** 参考URLごとの、アウトラインで引用している行。 */
   citationRowIds?: Map<string, string[]>;
@@ -142,7 +144,7 @@ type EntryColumnProps = {
     entryId?: string,
     outlineIndex?: number,
   ) => Promise<unknown>;
-  onUpdate: (entryId: string, patch: EntryUpdate) => Promise<unknown>;
+  onUpdate: (entryId: string, patch: EntryUpdate, options?: EntryUpdateOptions) => Promise<unknown>;
   onSetOutlineCompletion?: (id: string, completed: boolean) => Promise<OutlineCompletionChange[]>;
   onRestoreOutlineCompletion?: (changes: OutlineCompletionChange[]) => Promise<void>;
   onRemoveInline?: (entryId: string) => Promise<void>;
@@ -275,7 +277,7 @@ export function EntryColumn({
   /** PCの項目の詳細(行のそばの小窓)。 */
   const [inspector, setInspector] = useState<{ entryId: string; anchor: HTMLElement } | null>(null);
   const [mobileActionEntryId, setMobileActionEntryId] = useState<string | null>(null);
-  /** スマホで、気持ち・リンク・タグを書く、画面の上半分のカード。 */
+  /** スマホで、題名・備考・URL・タグを書く、画面の上半分のカード。 */
   const [metaCard, setMetaCard] = useState<{ entryId: string; kind: EntryMetaKind } | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const headerMenuRef = useRef<HTMLDivElement>(null);
@@ -619,7 +621,7 @@ export function EntryColumn({
 
   const enrichReferenceTitle = async (entryId: string, url: string) => {
     const title = await fetchReferenceTitle(url);
-    if (title) await onUpdate(entryId,{content:title});
+    if (title) await onUpdate(entryId, { content: title }, { autoTitleUrl: url }).catch(() => undefined);
   };
 
   const handleUpdateEntry = async (
@@ -628,13 +630,11 @@ export function EntryColumn({
   ) => {
     const nextPatch = { ...patch };
 
-    if (
-      kind === "word" &&
-      typeof patch.link_url === "string" &&
-      patch.link_url.trim()
-    ) {
-      nextPatch.content = getLinkHostname(patch.link_url) || patch.link_url;
-    }
+    // 参考URLの題名は、自分で付けたもの(heading)が優先。消したときとURLを変えたときは、自動で取り直す。
+    const wordTitle = kind === "word"
+      ? resolveReferenceTitlePatch(entries.find((entry) => entry.id === entryId), patch)
+      : null;
+    if (wordTitle?.content !== undefined) nextPatch.content = wordTitle.content;
 
     const previousContent = kind === "sentence" && typeof nextPatch.content === "string"
       ? entries.find((entry) => entry.id === entryId)?.content
@@ -644,13 +644,7 @@ export function EntryColumn({
       outlineRef?.current?.recordExternalEdit(entryId, previousContent);
     }
 
-    if (
-      kind === "word" &&
-      typeof patch.link_url === "string" &&
-      patch.link_url.trim()
-    ) {
-      void enrichReferenceTitle(entryId, patch.link_url);
-    }
+    if (wordTitle?.fetchUrl) void enrichReferenceTitle(entryId, wordTitle.fetchUrl);
 
     return updated;
   };

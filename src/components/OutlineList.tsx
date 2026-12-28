@@ -1890,7 +1890,7 @@ export const OutlineList = forwardRef<OutlineHandle, OutlineListProps>(function 
         <span className="outline__marks">
           {row.has_children && collapsed.has(row.id) ? <span className="outline__child-count" aria-label={`子項目${row.child_count}件を折りたたみ中`} title={`子項目${row.child_count}件を折りたたみ中`}>内{row.child_count}件</span> : null}
           {row.link_url.trim() ? <a className="outline__mark outline__mark--link" href={row.link_url} target="_blank" rel="noreferrer" aria-label="リンクを開く" title={row.link_url}>↗</a> : null}
-          {row.note.trim() ? <span className="outline__mark outline__mark--note" title={row.note} aria-label="気持ち・備考あり">✎</span> : null}
+          {row.note.trim() ? <span className="outline__mark outline__mark--note" title={row.note} aria-label="備考あり">✎</span> : null}
           {row.tag ? <span className="outline__chip">#{row.tag}</span> : null}
         </span>
         <div className="outline__actions">

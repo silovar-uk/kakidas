@@ -39,7 +39,7 @@ type EntryTagPresentation = "meta" | "group_action" | "completed_meta";
 
 
 
-/** 気持ち・備考を書く入口。追加と編集で見た目を変えず、常に「書く」操作として扱う。 */
+/** 備考を書く入口。追加と編集で見た目を変えず、常に「書く」操作として扱う。 */
 
 
 function readCssPixel(value: string): number | null {
@@ -63,7 +63,7 @@ type EntryItemProps = {
   boundRow?: { id: string; content: string; number: string } | null;
   onLinkParagraph?: (paragraphId: string) => void;
   inOutlineGroup?: boolean;
-  /** 参考URL: 「アウトラインに引く」と、アウトラインで引用されている行の数。 */
+  /** 参考URL: 「アウトライン紐づけ」と、アウトラインで引用されている行の数。 */
   onPull?: (entryId: string) => void;
   citationCount?: number;
   onJumpToCitation?: (entryId: string) => void;
@@ -76,7 +76,7 @@ type EntryItemProps = {
   displayNumber?: string;
   /** 補助情報と操作を隠し、本文だけを密に表示するか。 */
   compactView?: boolean;
-  /** 通常表示は気持ち行のタグ、タググループ内は右側アイコン、完了内は元タグを再表示する。 */
+  /** 通常表示は備考の行のタグ、タググループ内は右側アイコン、完了内は元タグを再表示する。 */
   tagPresentation?: EntryTagPresentation;
   disabled?: boolean;
   /** スマホの「この項目の操作」(下からのシート)。 */
@@ -85,8 +85,8 @@ type EntryItemProps = {
 };
 
 /**
- * 本文と、書いたときの気持ち・補足をまとめて扱う項目。
- * 気持ち・備考が空のときは、表示用の行も余白も一切出さない。
+ * 本文と、書いたときの備考をまとめて扱う項目。
+ * 備考が空のときは、表示用の行も余白も一切出さない。
  */
 export function EntryItem({
   entry,
@@ -328,7 +328,7 @@ export function EntryItem({
 
   const persist = async (exitEditing = true): Promise<boolean> => {
     const nextContent = isParagraph ? value : value.trim();
-    const nextHeading = isParagraph ? headingValue.trim() : "";
+    const nextHeading = isParagraph ? headingValue.trim() : entry.heading;
     const nextNote = noteValue.trim();
     let nextLinkUrl = "";
 
@@ -622,7 +622,7 @@ export function EntryItem({
               <div className="entry-item__note-editor">
                 <div className="entry-item__note-editor-header">
                   <label htmlFor={`entry-note-${entry.id}`}>
-                    {isReferenceUrl ? "備考" : "気持ち・備考"}
+                    備考
                   </label>
                   <button
                     type="button"
@@ -647,8 +647,8 @@ export function EntryItem({
                   onCompositionStart={() => setIsComposing(true)}
                   onCompositionEnd={() => setIsComposing(false)}
                   rows={3}
-                  placeholder={isReferenceUrl ? "このURLについての短いメモ" : "そのときの気持ち・補足"}
-                  aria-label={isReferenceUrl ? "備考を編集" : "気持ち・備考を編集"}
+                  placeholder={isReferenceUrl ? "このURLについての短いメモ" : "補足やメモ"}
+                  aria-label="備考を編集"
                 />
               </div>
             ) : editMode !== "link" ? (
@@ -663,7 +663,7 @@ export function EntryItem({
                 }}
               >
                 <NoteIcon />
-                <span>{isReferenceUrl ? "備考" : "気持ち・備考"}</span>
+                <span>備考</span>
               </button>
             ) : null}
 
@@ -963,10 +963,10 @@ export function EntryItem({
                   className={`entry-item__note ${isReferenceUrl ? "entry-item__note--reference" : ""}`}
                   onClick={beginNoteEdit}
                   disabled={disabled}
-                  aria-label={isReferenceUrl ? "備考を編集" : "気持ち・備考を編集"}
+                  aria-label="備考を編集"
                 >
                   <span className="entry-item__note-label">
-                    {isReferenceUrl ? "備考" : "気持ち"}
+                    備考
                   </span>
                   <span className="entry-item__note-text">{entry.note}</span>
                 </button>
@@ -1016,8 +1016,8 @@ export function EntryItem({
               className="icon-button entry-item__quick-action entry-item__pull-button"
               onClick={() => onPull(entry.id)}
               disabled={disabled}
-              aria-label="アウトラインに引く"
-              title="アウトラインに引く(次の一行へ)"
+              aria-label="アウトライン紐づけ"
+              title="アウトライン紐づけ（次の一行に入れる）"
             >
               <PullIcon />
             </button>

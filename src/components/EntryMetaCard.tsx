@@ -9,10 +9,11 @@ import {
   normalizeLinkUrlForSave,
 } from "../types/memo";
 
-export type EntryMetaKind = "note" | "link" | "tag" | "url";
+export type EntryMetaKind = "title" | "note" | "link" | "tag" | "url";
 
 const META_LABEL: Record<EntryMetaKind, string> = {
-  note: "気持ち・備考",
+  title: "タイトル",
+  note: "備考",
   link: "リンク",
   tag: "タグ",
   url: "URL",
@@ -29,11 +30,12 @@ type EntryMetaCardProps = {
 };
 
 /**
- * 気持ち・備考、リンク、タグ、URLを、その場の欄で書き足す。
- * Enterで決め(気持ち・備考はCtrl+Enter)、Escで閉じる。
+ * 備考、リンク、タグ、URLを、その場の欄で書き足す。
+ * Enterで決め(備考はCtrl+Enter)、Escで閉じる。
  */
 export function EntryMetaCard({ kind, entry, tagSuggestions, layout, onApply, onClose }: EntryMetaCardProps) {
-  const initial = kind === "note" ? entry.note
+  const initial = kind === "title" ? entry.content
+    : kind === "note" ? entry.note
     : kind === "tag" ? entry.tag ?? ""
       : entry.link_url;
   const [value, setValue] = useState(initial);
@@ -59,7 +61,11 @@ export function EntryMetaCard({ kind, entry, tagSuggestions, layout, onApply, on
     let patch: EntryUpdate;
 
     try {
-      if (kind === "note") patch = { note: text };
+      // 題名は変えたときだけ「自分で付けた題名」にする。空にすると自動に戻る。
+      if (kind === "title") {
+        if (text === entry.content.trim()) { onClose(); return; }
+        patch = { heading: text };
+      } else if (kind === "note") patch = { note: text };
       else if (kind === "tag") patch = { tag: normalizeEntryTag(text) };
       else {
         if (kind === "url" && !text) { setError("URLを入力してください。"); return; }
@@ -110,7 +116,7 @@ export function EntryMetaCard({ kind, entry, tagSuggestions, layout, onApply, on
           rows={3}
           value={value}
           aria-label={label}
-          placeholder="そのときの気持ち・補足"
+          placeholder="補足やメモ"
           onChange={(event) => { setValue(event.target.value); setError(null); }}
           onKeyDown={onKeyDown}
         />
@@ -125,6 +131,8 @@ export function EntryMetaCard({ kind, entry, tagSuggestions, layout, onApply, on
           autoComplete="off"
           {...(kind === "tag"
             ? { placeholder: "例：後日対応" }
+            : kind === "title"
+              ? { type: "text", placeholder: "空にすると自動で取り直します" }
             : { type: "url", inputMode: "url" as const, placeholder: "https://", autoCapitalize: "off", spellCheck: false })}
           onChange={(event) => { setValue(event.target.value); setError(null); }}
           onKeyDown={onKeyDown}

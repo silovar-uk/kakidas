@@ -72,7 +72,7 @@ export function formatMemoText(
         }
 
         if (noteLines.length > 0) {
-          parts.push(`気持ち・備考：${noteLines[0]}`);
+          parts.push(`備考：${noteLines[0]}`);
           noteLines.slice(1).forEach((line) => parts.push(`  ${line}`));
         }
 
@@ -88,7 +88,7 @@ export function formatMemoText(
       const detailIndentation = `${indentation}  `;
 
       if (noteLines.length > 0) {
-        parts.push(`${detailIndentation}気持ち・備考：${noteLines[0]}`);
+        parts.push(`${detailIndentation}備考：${noteLines[0]}`);
         noteLines.slice(1).forEach((line) =>
           parts.push(`${detailIndentation}${line}`),
         );

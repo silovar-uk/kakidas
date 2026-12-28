@@ -181,6 +181,12 @@ export type EntryUpdate = Partial<
 >;
 
 /**
+ * 自動で取った題名を書き込むときの条件。
+ * 参考URLの heading は「自分で付けた題名」。それがある行と、取りに行く間にURLが変わった行には書かない。
+ */
+export type EntryUpdateOptions = { autoTitleUrl?: string };
+
+/**
  * IndexedDBだけに持つ「クラウド送信状態」。
  * 本文データと送信状態を分けることで、ローカル保存を常に主役に保つ。
  */

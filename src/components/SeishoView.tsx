@@ -60,6 +60,6 @@ export function SeishoView({memo,title,sortMode,includeCompleted,onBack,onCopy,o
     </li>)}</ul></section>:null}
     <span className="seisho-stamp" aria-label="落款">書出</span>
   </article>
-  <p className="seisho-note">完了した{done}件、満足度、文と段落の気持ち・備考は清書に含めていません。</p>
+  <p className="seisho-note">完了した{done}件、満足度、文と段落の備考は清書に含めていません。</p>
  </div>;
 }

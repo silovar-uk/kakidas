@@ -10,6 +10,7 @@ import {
   type EntryInsertPosition,
   type EntryRow,
   type EntryUpdate,
+  type EntryUpdateOptions,
   type MemoListItem,
   type MemoRow,
   type MemoUpdate,
@@ -318,9 +319,9 @@ export function useMemoDetail(memoId: string | undefined) {
   );
 
   const updateEntry = useCallback(
-    async (entryId: string, patch: EntryUpdate): Promise<EntryRow> => {
+    async (entryId: string, patch: EntryUpdate, options?: EntryUpdateOptions): Promise<EntryRow> => {
       return runWrite(async () => {
-        const updated = await memoRepository.updateEntry(entryId, patch);
+        const updated = await memoRepository.updateEntry(entryId, patch, options);
         await refreshAfterWrite();
         return updated;
       });

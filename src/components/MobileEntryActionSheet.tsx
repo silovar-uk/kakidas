@@ -17,7 +17,7 @@ type MobileEntryActionSheetProps = {
   tagSuggestions: EntryTagSummary[];
   actions: EntryActions;
   onClose: () => void;
-  /** 気持ち・リンク・タグは、シートを閉じてから画面の上半分のカードで書く。 */
+  /** 題名・備考・リンク・タグは、シートを閉じてから画面の上半分のカードで書く。 */
   onRequestMeta: (entryId: string, meta: EntryMetaKind) => void;
 };
 

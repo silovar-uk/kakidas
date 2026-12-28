@@ -3618,7 +3618,7 @@ a:focus-visible {
   }
 
   .entry-item__note-trigger::before,
-  .entry-item__note-trigger[aria-label="気持ち・備考を編集"]::before {
+  .entry-item__note-trigger[aria-label="備考を編集"]::before {
     content: none;
   }
 
@@ -3922,7 +3922,7 @@ a:focus-visible {
   opacity: 1;
 }
 
-/* いつでも気持ち・備考を書けるが、右側の操作レールは占有しない。 */
+/* いつでも備考を書けるが、右側の操作レールは占有しない。 */
 .entry-item__note-trigger--inline {
   display: inline-grid;
   width: 22px;
@@ -4116,7 +4116,7 @@ a:focus-visible {
   }
 
   .entry-item__note-trigger--inline::before,
-  .entry-item__note-trigger--inline[aria-label="気持ち・備考を編集"]::before {
+  .entry-item__note-trigger--inline[aria-label="備考を編集"]::before {
     content: none;
   }
 
@@ -4198,7 +4198,7 @@ a:focus-visible {
   background: transparent;
 }
 
-/* PC・モバイルとも、ペンの入口から気持ち・備考を書く。 */
+/* PC・モバイルとも、ペンの入口から備考を書く。 */
 .entry-item__note-trigger--rail {
   display: none;
 }
@@ -5605,7 +5605,7 @@ a:focus-visible {
 }
 
 /* --------------------------------------------------------------------------
-   v0.5.51 — 番号表示時の気持ち・備考の階層
+   v0.5.51 — 番号表示時の備考の階層
    番号を左端の基準にし、本文・気持ち・補助情報を同じ本文列に揃える。
    これにより「気持ち」が番号の実文字より左に出ず、主従が読み取れる。
    -------------------------------------------------------------------------- */
