@@ -1257,7 +1257,7 @@ export function MemoEditorPage() {
   /** 参考URLの題名は、置いたあとで取りに行く。 */
   const enrichReferenceTitle=(entryId:string,url:string)=>{
     void fetchReferenceTitle(url).then(result=>{
-      if(result)return updateEntry(entryId,{content:result});
+      if(result)return updateEntry(entryId,{content:result},{autoTitleUrl:url});
     }).catch(()=>{});
   };
   /** 通常の追加では index を渡さず、保存トランザクション内で本当の末尾を求める。 */
@@ -1722,7 +1722,7 @@ export function MemoEditorPage() {
             onJumpToCitation={jumpToCitation}
             routeToWord={false}
             onCreate={createEntry}
-            onUpdate={(entryId, patch) => updateEntry(entryId, patch)}
+            onUpdate={(entryId, patch, options) => updateEntry(entryId, patch, options)}
             onSetOutlineCompletion={kind === "sentence" ? setOutlineCompletion : undefined}
             onRestoreOutlineCompletion={kind === "sentence" ? restoreOutlineCompletion : undefined}
             onRemoveInline={kind === "sentence" ? async id => { await deleteEntry(id, { requireLeaf: true }); } : undefined}

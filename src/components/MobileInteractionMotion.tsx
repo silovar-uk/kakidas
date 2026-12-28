@@ -53,7 +53,7 @@ function isComposerSubmitKey(event: KeyboardEvent): boolean {
     return false;
   }
 
-  // 段落タイトル・タグ・リンク・気持ちの入力では追加演出を起動しない。
+  // 段落タイトル・タグ・リンク・備考の入力では追加演出を起動しない。
   if (!event.target.matches(COMPOSER_CONTENT_INPUT_SELECTOR)) return false;
   if (!event.target.closest(COMPOSER_SELECTOR)) return false;
 

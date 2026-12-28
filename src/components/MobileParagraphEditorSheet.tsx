@@ -403,7 +403,7 @@ export function MobileParagraphEditorSheet({
                 setShowLinkEditor(false);
               }}
             >
-              気持ち{note.trim() ? "・備考" : "を追加"}
+              備考{note.trim() ? "" : "を追加"}
             </button>
             <button
               type="button"
@@ -421,13 +421,13 @@ export function MobileParagraphEditorSheet({
 
           {showNoteEditor ? (
             <label className="mobile-paragraph-editor__field">
-              <span>気持ち・備考</span>
+              <span>備考</span>
               <textarea
                 ref={noteRef}
                 value={note}
                 disabled={disabled || isSaving}
                 rows={3}
-                placeholder="そのときの気持ち・補足"
+                placeholder="補足やメモ"
                 onChange={(event) => setNote(event.target.value)}
                 onKeyDown={handleNoteKeyDown}
                 onCompositionStart={() => setIsComposing(true)}

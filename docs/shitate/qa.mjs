@@ -187,7 +187,7 @@ check('P1', 'P1-7', `スマホの1行に見える操作は${LIMIT.seRowControls}
 check('P1', 'P1-8', 'スマホの行の「その他の操作」に満足度・完了・気持ち・リンク・タグがそろう', async ({ se }) => {
   const { page } = se;
   const sheet = await openRowSheet(page, SAMPLE.sentences[1]);
-  for (const name of ['完了にする', '気持ち・備考を書く', 'リンクを付ける', 'タグを変える']) {
+  for (const name of ['完了にする', '備考を書く', 'リンクを付ける', 'タグを変える']) {
     assert.ok(await sheet.getByRole('button', { name, exact: true }).isVisible(), `「${name}」がない`);
   }
   const sat = sheet.getByRole('group', { name: '満足度', exact: true });

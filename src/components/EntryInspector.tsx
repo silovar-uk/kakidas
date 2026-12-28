@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EntryMetaCard, type EntryMetaKind } from "./EntryMetaCard";
-import { LinkIcon, NoteIcon, TagIcon } from "./icons";
+import { EntryInlineField } from "./EntryInlineField";
+import { LinkIcon, TagIcon } from "./icons";
 import { formatEntryCreatedAt } from "../lib/formatDate";
 import type { OutlineCopyMode } from "../lib/outlineCopy.js";
 import type { EntryTagSummary } from "../lib/memoTags";
@@ -25,7 +26,7 @@ export type EntryActions = {
   onMoveRow?: (entryId: string, action: RowMove) => void;
   moveState?: RowMoveState;
   onLinkOutlineParagraph?: (entryId: string) => void;
-  /** 参考URLだけ。「アウトラインに引く」。 */
+  /** 参考URLだけ。「アウトライン紐づけ」。 */
   onPull?: (entryId: string) => void;
   /** falseを返したときは、確認を取り消したものとして閉じない。 */
   onCopy: (entryId: string) => Promise<boolean>;
@@ -43,7 +44,7 @@ type PanelProps = {
   tagSuggestions: EntryTagSummary[];
   actions: EntryActions;
   onClose: () => void;
-  /** スマホ: 気持ち・リンク・タグは、閉じてから画面の上半分のカードで書く。 */
+  /** スマホ: 題名・備考・リンク・タグは、閉じてから画面の上半分のカードで書く。 */
   onRequestMeta?: (entryId: string, meta: EntryMetaKind) => void;
 };
 
@@ -92,7 +93,6 @@ export function EntryActionsPanel({
   };
 
   const linkMeta: EntryMetaKind = isReferenceUrl ? "url" : "link";
-  const noteLabel = entry.note.trim() ? "気持ち・備考を直す" : "気持ち・備考を書く";
   const linkLabel = isReferenceUrl ? "URLを直す" : entry.link_url.trim() ? "リンクを直す" : "リンクを付ける";
   const tagLabel = isSheet ? "タグを変える" : entry.tag ? `タグ #${entry.tag} を変える` : "タグを付ける";
   const moves: { action: RowMove; glyph: string; label: string }[] = [
@@ -137,23 +137,49 @@ export function EntryActionsPanel({
         ) : null}
         {isReferenceUrl && actions.onPull ? (
           <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onPull?.(entry.id))}>
-            アウトラインに引く
+            アウトライン紐づけ
           </button>
         ) : null}
       </section>
 
-      <section className="entry-inspector__section" aria-label="書き添える">
-        <p className="entry-inspector__caption">書き添える</p>
+      <section className="entry-inspector__section" aria-label="追記">
+        <p className="entry-inspector__caption">追記</p>
+        {isSheet ? (
+          // スマホはキーボードで隠れないよう、押すと画面の上半分のカードで書く。
+          <>
+            {isReferenceUrl ? (
+              <button type="button" className="entry-inline-field entry-inline-field--button" aria-label="タイトルを変える" disabled={busy} onClick={() => openMeta("title")}>
+                <span className="entry-inline-field__label">タイトル</span>
+                <span className="entry-inline-field__text">{entry.content}</span>
+              </button>
+            ) : null}
+            <button type="button" className="entry-inline-field entry-inline-field--button" aria-label={entry.note.trim() ? "備考を直す" : "備考を書く"} disabled={busy} onClick={() => openMeta("note")}>
+              <span className="entry-inline-field__label">備考</span>
+              <span className="entry-inline-field__text" data-empty={!entry.note.trim() || undefined}>{entry.note.trim() || "補足やメモ"}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            {isReferenceUrl ? (
+              <EntryInlineField label="タイトル" value={entry.content} placeholder="空にすると自動で取り直します"
+                onSave={(heading) => actions.onUpdate(entry.id, { heading })} />
+            ) : null}
+            <EntryInlineField label="備考" value={entry.note} placeholder="補足やメモ" multiline
+              onSave={(note) => actions.onUpdate(entry.id, { note })} />
+          </>
+        )}
         <div className="entry-inspector__chips">
-          <button type="button" className="entry-inspector__chip" aria-label={noteLabel} aria-expanded={meta === "note"} disabled={busy} onClick={() => openMeta("note")}>
-            <NoteIcon />気持ち・備考
-          </button>
           <button type="button" className="entry-inspector__chip" aria-label={linkLabel} aria-expanded={meta === linkMeta} disabled={busy} onClick={() => openMeta(linkMeta)}>
             <LinkIcon />{isReferenceUrl ? "URL" : "リンク"}
           </button>
           <button type="button" className="entry-inspector__chip" aria-label={tagLabel} aria-expanded={meta === "tag"} disabled={busy} onClick={() => openMeta("tag")}>
             <TagIcon />{entry.tag ? `#${entry.tag}` : "タグ"}
           </button>
+          {isReferenceUrl ? (
+            <button type="button" className="entry-inspector__chip" disabled={busy} onClick={() => void run(() => actions.onUpdate(entry.id, { heading: "" }), { keepOpen: true })}>
+              タイトル再取得
+            </button>
+          ) : null}
         </div>
         {meta ? (
           <EntryMetaCard
@@ -266,7 +292,9 @@ export function EntryInspector({ anchor, showEntryNumbers = false, displayNumber
         aria-label="項目の詳細"
         style={position ? { left: position.left, top: position.top } : { left: 12, top: 12, visibility: "hidden" }}
       >
-        <h4 className="entry-inspector__title">{showEntryNumbers && displayNumber ? `${displayNumber} ${titleText}` : titleText}</h4>
+        {kind === "word" && entry.link_url.trim() ? null : (
+          <h4 className="entry-inspector__title">{showEntryNumbers && displayNumber ? `${displayNumber} ${titleText}` : titleText}</h4>
+        )}
         <p className="entry-inspector__sub">{ENTRY_KIND_LABEL[kind]}・作成 {created}</p>
         <EntryActionsPanel {...panel} variant="popover" onClose={onClose} />
       </div>

@@ -82,7 +82,7 @@
   .desk-host .entry-composer--desk .entry-composer__desk-heading--open input { height: 34px; padding: 6px 4px 2px; font-size: var(--text-l); }
 }
 
-/* 添える道具(気持ち・リンク・タグ)は、書きかけがあるときだけ出す。フォーカスの出入りでは出し入れしない */
+/* 添える道具(備考・リンク・タグ)は、書きかけがあるときだけ出す。フォーカスの出入りでは出し入れしない */
 .entry-composer--desk[data-draft="false"] .entry-composer__meta-controls { display: none; }
 .entry-composer--desk[data-draft="false"] .entry-composer__meta-row { display: none; }
 @media (min-width: 921px) {
@@ -169,7 +169,7 @@ a.outline__mark:hover { background: var(--color-shu-wash); color: var(--color-sh
 .outline__item--lens, .entry-item--lens { background: var(--color-shu-wash); box-shadow: inset 3px 0 0 var(--color-shu); }
 
 /* --------------------------------------------------------------------------
-   4. 行の道具:段落・参考URLは3つまで。満足度・完了・気持ち・リンク・タグは項目の詳細へ
+   4. 行の道具:段落・参考URLは3つまで。満足度・完了・備考・リンク・タグは項目の詳細へ
    -------------------------------------------------------------------------- */
 @media (min-width: 921px) {
   .entry-item__structure-button { display: none; }
@@ -209,7 +209,7 @@ a.outline__mark:hover { background: var(--color-shu-wash); color: var(--color-sh
 .entry-inspector__chip:hover:not(:disabled) { background: var(--color-line); }
 .entry-inspector__chip svg { width: 16px; height: 16px; }
 .entry-inspector__chip--danger { background: transparent; color: var(--color-danger); }
-/* 枝コピーは書き添えや単一項目コピーとは別のグループ。選びやすい2択にする。 */
+/* 枝コピーは追記や単一項目コピーとは別のグループ。選びやすい2択にする。 */
 .entry-inspector__copy-branch {
   flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px;
   padding: 8px 0 4px; border-top: 1px solid var(--color-line);
@@ -236,6 +236,31 @@ a.outline__mark:hover { background: var(--color-shu-wash); color: var(--color-sh
 }
 .entry-inspector__star-buttons button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-sheet); }
 
+/* いつも出しておく欄(題名・備考) */
+.entry-inline-field { display: block; margin: 2px var(--s-2) 8px; }
+.entry-inline-field__head { display: flex; justify-content: space-between; gap: 8px; }
+.entry-inline-field__label, .entry-inline-field__status { color: var(--color-ink-2); font: 400 11px/1.5 var(--font-sans); }
+.entry-inline-field__status[data-error] { color: var(--color-danger); }
+.entry-inline-field__control {
+  display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 5px 0;
+  border: 0; border-bottom: 1px solid var(--color-line-strong); border-radius: 0; outline: 0;
+  background: transparent; color: var(--color-ink); font: 400 var(--text-s)/1.6 var(--font-sans);
+  resize: none; field-sizing: content; max-height: 160px;
+}
+input.entry-inline-field__control { field-sizing: fixed; text-overflow: ellipsis; }
+.entry-inline-field__control:focus { border-bottom-color: var(--color-shu); box-shadow: 0 1px 0 var(--color-shu); }
+.entry-inline-field__control::placeholder { color: var(--color-ink-3); opacity: 1; }
+.entry-inline-field--button {
+  width: calc(100% - 2 * var(--s-2)); min-height: 52px; padding: 6px 0; text-align: left;
+  border: 0; border-bottom: 1px solid var(--color-line-strong); border-radius: 0; background: transparent;
+}
+.entry-inline-field--button > span { display: block; }
+.entry-inline-field__text {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--color-ink); font: 400 var(--text-m)/1.5 var(--font-sans);
+}
+.entry-inline-field__text[data-empty] { color: var(--color-ink-3); }
+
 /* スマホのシートの中身は、ふちを持たず、シートの余白に任せる */
 .entry-inspector__body--sheet .entry-inspector__section { padding: 8px 0; }
 .entry-inspector__body--sheet .entry-inspector__chip { min-height: 44px; padding: 8px 14px; font-size: 14px; }
@@ -243,7 +268,7 @@ a.outline__mark:hover { background: var(--color-shu-wash); color: var(--color-sh
 .entry-inspector__body--sheet .entry-inspector__star-buttons button { min-height: 44px; }
 
 /* --------------------------------------------------------------------------
-   6. 書き添えのカード(気持ち・リンク・タグ・URL)
+   6. 追記のカード(題名・備考・リンク・タグ・URL)
    -------------------------------------------------------------------------- */
 .entry-meta-card--inline { margin: 4px var(--s-2); padding: 8px; border-radius: var(--radius-m); background: var(--color-paper); }
 .entry-meta-card__title { margin: 0 0 4px; color: var(--color-ink-3); font: 400 var(--text-xs)/1.4 var(--font-sans); }
@@ -332,7 +357,7 @@ a.outline__mark:hover { background: var(--color-shu-wash); color: var(--color-sh
 .seisho__list li.seisho__knit::before { content: none; }
 .seisho__knit { margin: 2px 0 12px; text-indent: 1em; line-height: 2; white-space: pre-wrap; color: var(--color-ink); }
 
-/* 清書の切り替え・「段落にする」・「アウトラインに引く」の移り変わり(amu-vt を付けている間だけ) */
+/* 清書の切り替え・「段落にする」・「アウトライン紐づけ」の移り変わり(amu-vt を付けている間だけ) */
 :root.amu-vt::view-transition-group(*) { animation-duration: var(--dur-3); animation-timing-function: var(--ease); }
 
 /* PCの「置く」は、書きかけがあるときだけ出す(Enterで置ける)。スマホは、いつも出す */

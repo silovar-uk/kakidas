@@ -124,14 +124,13 @@ export async function writeEntryWithDetails(page, kind, text, { heading = '', ta
   const detail = page.getByRole('dialog', { name: '項目の詳細' });
   if (tag) {
     await detail.getByRole('button', { name: 'タグを付ける', exact: true }).click();
-    const field = detail.getByRole('textbox').first();
+    const field = detail.getByRole('textbox', { name: 'タグ', exact: true });
     await field.fill(tag); await field.press('Enter');
     await row.locator('.outline__chip').waitFor({ state: 'visible' });
   }
   if (note) {
     if (!(await detail.isVisible())) { await row.hover(); await row.getByRole('button', { name: '項目の詳細', exact: true }).click(); }
-    await detail.getByRole('button', { name: '気持ち・備考を書く', exact: true }).click();
-    const field = detail.getByRole('textbox').first();
+    const field = detail.getByRole('textbox', { name: '備考', exact: true });
     await field.fill(note); await field.press('Control+Enter');
     await row.locator('.outline__mark--note').waitFor({ state: 'attached' });
   }

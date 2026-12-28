@@ -214,7 +214,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
     const hasNote = noteValue.trim().length > 0;
     const hasLink = linkValue.trim().length > 0;
     const canSubmit = value.trim().length > 0 && !disabled;
-    /** 書きかけがあるときだけ、添える道具(気持ち・リンク・タグ)を出すための印。フォーカスでは変えない。 */
+    /** 書きかけがあるときだけ、添える道具(備考・リンク・タグ)を出すための印。フォーカスでは変えない。 */
     const hasDraft = canSubmit || headingValue.trim().length > 0 || hasNote || hasLink
       || Boolean(selectedTag) || activeMetaPicker !== null;
     useEffect(() => {
@@ -1265,19 +1265,19 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
                 aria-label={
                   isReferenceUrl
                     ? hasNote ? "一言メモを変更" : "一言メモを付ける"
-                    : hasNote ? "気持ち・備考を変更" : "気持ち・備考を付ける"
+                    : hasNote ? "備考を変更" : "備考を付ける"
                 }
                 title={
                   isReferenceUrl
                     ? hasNote ? "一言メモを変更" : "一言メモを付ける"
-                    : hasNote ? "気持ち・備考を変更" : "気持ち・備考を付ける"
+                    : hasNote ? "備考を変更" : "備考を付ける"
                 }
               >
                 <NoteIcon />
                 <span>
                   {isReferenceUrl
                     ? hasNote ? "メモあり" : "一言メモ"
-                    : hasNote ? "気持ちあり" : "気持ち"}
+                    : hasNote ? "備考あり" : "備考"}
                 </span>
               </button>
 
@@ -1286,20 +1286,20 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
                   <button
                     type="button"
                     className="entry-composer__meta-backdrop"
-                    aria-label="気持ち・備考入力を閉じる"
+                    aria-label="備考入力を閉じる"
                     onClick={closeMetaPicker}
                   />
                   <div
                     className="entry-composer__meta-popover"
                     role="dialog"
-                    aria-label="この項目の気持ち・備考を設定"
+                    aria-label="この項目の備考を設定"
                   >
                     <div className="entry-composer__meta-popover-header">
-                      <span>この項目の気持ち・備考</span>
+                      <span>この項目の備考</span>
                       <button
                         type="button"
                         onClick={closeMetaPicker}
-                        aria-label="気持ち・備考入力を閉じる"
+                        aria-label="備考入力を閉じる"
                         title="閉じる"
                       >
                         ×
@@ -1315,7 +1315,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
                       onKeyDown={handleNoteInputKeyDown}
                       placeholder={isReferenceUrl ? "なぜ残した？" : "例：あとで確認したい"}
                       rows={3}
-                      aria-label="気持ち・備考"
+                      aria-label="備考"
                     />
                     <div className="entry-composer__meta-popover-actions">
                       {hasNote || noteDraft.trim() ? (

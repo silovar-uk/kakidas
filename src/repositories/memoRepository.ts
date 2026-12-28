@@ -1,4 +1,5 @@
 import { getOutlineBindings, outlineHeadingText } from "../lib/outlineBinding";
+import { acceptsAutoTitle } from "../lib/referenceTitlePatch.js";
 import { normalizeHeadingColor, legacyCloudWouldLoseHeadingColor } from "../lib/headingColor.js";
 import {
   type BackupPayload,
@@ -11,6 +12,7 @@ import {
   type EntryKind,
   type EntryRow,
   type EntryUpdate,
+  type EntryUpdateOptions,
   canMoveEntryToKind,
   type LegacyEntryRow,
   type LegacyMemoSyncMetaRow,
@@ -146,7 +148,7 @@ export interface MemoRepository {
     draftId?: string,
     outlineIndex?: number,
   ): Promise<EntryRow>;
-  updateEntry(entryId: string, patch: EntryUpdate): Promise<EntryRow>;
+  updateEntry(entryId: string, patch: EntryUpdate, options?: EntryUpdateOptions): Promise<EntryRow>;
   joinOutlineWithNext(currentId: string, nextId: string, expectedCurrent: string, expectedNext: string, currentDraft: string): Promise<OutlineJoinResult>;
   undoOutlineJoin(join: OutlineJoinResult): Promise<void>;
   setOutlineCompletion(entryId: string, completed: boolean): Promise<OutlineCompletionChange[]>;
@@ -1341,7 +1343,7 @@ class IndexedDbMemoRepository implements MemoRepository {
     return paragraphs.filter(paragraph => Boolean(paragraph.outline_row_id || content));
   }
 
-  async updateEntry(entryId: string, patch: EntryUpdate): Promise<EntryRow> {
+  async updateEntry(entryId: string, patch: EntryUpdate, options: EntryUpdateOptions = {}): Promise<EntryRow> {
     const db = await getDatabase();
 
     const transaction = db.transaction(
@@ -1354,10 +1356,12 @@ class IndexedDbMemoRepository implements MemoRepository {
     const syncMetaStore = transaction.objectStore(STORE_NAMES.memoSyncMeta);
 
     const current = await this.requireActiveEntry(entryStore, entryId, transaction);
+    if (options.autoTitleUrl !== undefined
+      && !acceptsAutoTitle(current, options.autoTitleUrl)) return current;
     const content = patch.content === undefined ? current.content : current.kind === "paragraph" ? patch.content : patch.content.trim();
     let heading = patch.heading === undefined
       ? current.heading
-      : current.kind === "paragraph"
+      : current.kind === "paragraph" || current.kind === "word"
         ? patch.heading.trim()
         : "";
     let outlineRowId = current.kind === "paragraph"

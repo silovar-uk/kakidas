@@ -364,9 +364,10 @@ check('P2', 'P2-13', '項目の詳細に、すべての操作がそろう(アウ
   const r = row(page, '調べたURLを、論点のすぐ横に置きたい'); await r.hover();
   await r.getByRole('button', {name: '項目の詳細'}).click(); await page.waitForTimeout(250);
   const dlg = page.getByRole('dialog', {name: '項目の詳細'});
-  for (const name of ['上げる', '下げる', '上へ', '下へ', /完了にする/, /気持ち・備考/, /リンク/, /タグ/, 'コピー', '新しいメモにする', '段落と紐づける', '削除']) {
+  for (const name of ['上げる', '下げる', '上へ', '下へ', /完了にする/, /リンク/, /タグ/, 'コピー', '新しいメモにする', '段落と紐づける', '削除']) {
     assert.ok(await dlg.getByRole('button', {name}).count(), '詳細にない: ' + name);
   }
+  assert.ok(await dlg.getByRole('textbox', {name: '備考', exact: true}).isVisible(), '備考の欄が出ていない');
   assert.ok(await dlg.getByRole('group', {name: '評価'}).count(), '評価がない');
   await ctx.close();
 });
@@ -436,10 +437,10 @@ check('P3', 'P3-3', '結ばれた行の文を直すと、段落の見出しも�
   assert.ok(await poll(() => region(page, 'paragraph').getByText(X2, {exact: true}).count()), '段落の見出しが変わっていない');
   await ctx.close();
 });
-check('P3', 'P3-4', '参考URLの「アウトラインに引く」で、次の一行にリンク付きで入り、引用の印が付く', async ({open}) => {
+check('P3', 'P3-4', '参考URLの「アウトライン紐づけ」で、次の一行にリンク付きで入り、引用の印が付く', async ({open}) => {
   const {ctx, page} = await open(PC);
   const card = region(page, 'word').locator('article, .entry-item').filter({hasText: 'Dynalist'}).first();
-  await card.hover(); await card.getByRole('button', {name: 'アウトラインに引く'}).click(); await page.waitForTimeout(700);
+  await card.hover(); await card.getByRole('button', {name: 'アウトライン紐づけ'}).click(); await page.waitForTimeout(700);
   const newRow = row(page, 'Dynalist');
   assert.ok(await newRow.count(), 'アウトラインに入っていない');
   assert.ok(await newRow.getByRole('link').count(), 'リンクが付いていない');
@@ -466,11 +467,11 @@ check('P3', 'P3-6', '清書は要点・本文・参考の順(前回のP3-2を引
   assert.deepEqual(hs.map((h) => h.replace(/\s/g, '')), ['要点', '本文', '参考']);
   await ctx.close();
 });
-check('P3', 'P3-7', '清書の切り替えと「アウトラインに引く」で移り変わりを使い、動きを減らす設定では使わない', async ({open}) => {
+check('P3', 'P3-7', '清書の切り替えと「アウトライン紐づけ」で移り変わりを使い、動きを減らす設定では使わない', async ({open}) => {
   for (const reduced of [false, true]) {
     const {ctx, page} = await open(PC, {reduced});
     const card = region(page, 'word').locator('.entry-item').filter({hasText: 'Dynalist'}).first();
-    await card.hover(); await card.getByRole('button', {name: 'アウトラインに引く'}).click();
+    await card.hover(); await card.getByRole('button', {name: 'アウトライン紐づけ'}).click();
     assert.ok(await poll(() => row(page, 'Dynalist').count()), 'アウトラインに入らない');
     await page.getByRole('button', {name: '清書にする'}).click(); await page.waitForTimeout(600);
     const n = await page.evaluate(() => window.__vtSpy || 0);
