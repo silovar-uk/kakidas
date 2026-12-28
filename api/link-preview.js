@@ -1,8 +1,15 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import {
+  cleanYouTubePageTitle,
+  fetchYouTubeTitle,
+  getYouTubeCanonicalUrl,
+  isYouTubeUrl,
+} from "./_youtube.js";
 
 const MAX_HTML_BYTES = 1_000_000;
 const FETCH_TIMEOUT_MS = 8_000;
+const CACHE_CONTROL = "public, s-maxage=86400, stale-while-revalidate=604800";
 
 function isPrivateIpv4(address) {
   const parts = address.split(".").map(Number);
@@ -157,6 +164,19 @@ export default async function handler(req, res) {
   }
 
   try {
+    const youtubeUrl = getYouTubeCanonicalUrl(rawUrl);
+    const youtubeTitle = youtubeUrl ? await fetchYouTubeTitle(youtubeUrl) : "";
+    if (youtubeTitle) {
+      res.setHeader("Cache-Control", CACHE_CONTROL);
+      res.status(200).json({
+        url: youtubeUrl,
+        title: youtubeTitle,
+        siteName: "YouTube",
+        faviconUrl: "https://www.youtube.com/favicon.ico",
+      });
+      return;
+    }
+
     const target = await assertPublicUrl(rawUrl);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -199,10 +219,13 @@ export default async function handler(req, res) {
     const html = await readLimitedText(response);
     const finalUrl = response.url || target.href;
 
-    res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+    const title = isYouTubeUrl(finalUrl) ? cleanYouTubePageTitle(readTitle(html)) : readTitle(html);
+
+    // 題名を取れなかった結果は残さず、次に置いたときに取り直す。
+    res.setHeader("Cache-Control", title ? CACHE_CONTROL : "no-store");
     res.status(200).json({
       url: finalUrl,
-      title: readTitle(html),
+      title,
       siteName: readSiteName(html) || new URL(finalUrl).hostname.replace(/^www\./, ""),
       faviconUrl: readFavicon(html, finalUrl),
     });
