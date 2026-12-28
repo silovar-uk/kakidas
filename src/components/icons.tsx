@@ -22,3 +22,5 @@ export function CompleteIcon(){return <Icon><circle cx="12" cy="12" r="9"/><path
 export function PencilIcon(){return <Icon><path d="M4 20l4.5-1L20 7.5a2.47 2.47 0 0 0-3.5-3.5L5 15.5 4 20Zm10-13 3.5 3.5"/></Icon>}
 export function SourceIcon(){return <Icon><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></Icon>}
 export function PreviewIcon(){return <Icon><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></Icon>}
+export function PlusIcon(){return <Icon><path d="M12 5v14M5 12h14"/></Icon>}
+export function OpenIcon(){return <Icon><path d="M6 18 18 6M9 6h9v9"/></Icon>}

@@ -1,0 +1,155 @@
+/*
+ * 参考URLの書き口 = 一覧の先頭行。
+ * 左の太線・カード・二重の枠をやめ、アイコンと題名の位置を下の行に揃える。
+ * 備考・タグは、URLを書き始めてから2段目(下の行のドメインの位置)に出す。
+ */
+.editor-page:not(.editor-page--seisho) .desk-host .entry-composer--desk[data-slot="word"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-block: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease);
+
+  &:focus-within {
+    border-bottom-color: var(--color-shu);
+    background: color-mix(in srgb, var(--color-shu) 5%, var(--color-sheet));
+  }
+
+  & > form.entry-composer {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    grid-template-areas: "icon fields fields fields" ". note meta put" ". notice notice notice";
+    align-items: center;
+    gap: 0 4px;
+    padding: 3px 8px 3px 4px;
+  }
+  &[data-draft="true"] > form.entry-composer { padding-bottom: 7px; }
+
+  .entry-composer__row-icon {
+    grid-area: icon;
+    display: grid;
+    color: var(--color-shu);
+  }
+  .entry-composer__row-icon svg { width: 14px; height: 14px; }
+
+  .entry-composer__desk-fields { grid-area: fields; margin-left: 8px; box-shadow: none; }
+  .entry-composer__desk-fields::after { content: none; }
+  .entry-composer__textarea {
+    min-height: 30px;
+    padding: 5px 0;
+    font-size: 13px;
+    line-height: 20px;
+    /* 長いURLも1行のまま。続きは横に送る */
+    white-space: pre;
+    overflow: hidden;
+    outline: 0;
+  }
+
+  .entry-composer__reference-note {
+    display: block;
+    grid-area: note;
+    min-width: 0;
+    margin: 0 0 0 8px;
+    padding: 0;
+  }
+  &[data-draft="false"] .entry-composer__reference-note { display: none; }
+  .entry-composer__reference-note-label { display: none; }
+  .entry-composer__reference-note textarea {
+    display: block;
+    width: 100%;
+    min-height: 26px;
+    max-height: 80px;
+    padding: 4px 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-line-strong);
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 12px;
+    line-height: 17px;
+    resize: none;
+    field-sizing: content;
+  }
+  .entry-composer__reference-note textarea:focus { border-bottom-color: var(--color-shu); }
+  .entry-composer__reference-note textarea::placeholder { color: var(--write-focus-subtle-ink); white-space: nowrap; }
+
+  .entry-composer__meta-controls { grid-area: meta; align-self: end; padding: 0; }
+  /* 付けるまではアイコンだけ。付けたタグは名前を見せる */
+  .entry-composer__tag-trigger { max-width: 76px; min-height: 26px; padding: 0 5px; font-size: 12px; }
+  .entry-composer__tag-trigger[aria-label="タグを付ける"] > span { display: none; }
+  /* 列が狭いので、タグの入力は行の幅いっぱいに開く(左端で切れないように) */
+  @media (min-width: 921px) {
+    .entry-composer__meta-controls, .entry-composer__tag-picker { position: static; }
+    .entry-composer__tag-popover { inset: calc(100% + 4px) 4px auto; width: auto; min-width: 0; max-width: none; }
+  }
+  .entry-composer__submit {
+    grid-area: put;
+    align-self: end;
+    min-width: 44px;
+    height: 26px;
+    min-height: 26px;
+    margin: 0;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .entry-composer__reference-notice { margin: 6px 0 2px 8px; }
+  /* 1件置けたことは、下に並んだ行の色で伝わる。知らせは読み上げだけに残す */
+  .entry-composer__reference-notice--saved {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* 列がとくに狭い幅では、備考に1段を使い、タグと「置く」はその下へ */
+@media (min-width: 921px) and (max-width: 1279px) {
+  .editor-page:not(.editor-page--seisho) .desk-host .entry-composer--desk[data-slot="word"][data-draft="true"] > form.entry-composer {
+    grid-template-areas: "icon fields fields fields" ". note note note" ". . meta put" ". notice notice notice";
+    row-gap: 4px;
+  }
+}
+
+/* 置いた備考は、題名より小さく、題名と同じ左端に */
+.reference-workspace--compact .entry-item--reference-url .entry-item__note--reference {
+  margin-left: 0;
+  padding-left: 0;
+  font-size: 12px;
+  line-height: 18px;
+
+  &::before { font-size: 11px; }
+  .entry-item__note-text { font-size: 12px; line-height: 18px; }
+}
+
+/* スマホは入力時に画面が拡大しないよう16pxを保ち、押す場所も広く取る */
+@media (max-width: 920px) {
+  .editor-page:not(.editor-page--seisho) .editor-mobile-desk .desk-host .entry-composer--desk[data-slot="word"] {
+    margin: 0;
+    padding: 0;
+
+    & > form.entry-composer {
+      grid-template-columns: 18px minmax(0, 1fr) auto auto;
+      grid-template-areas: "icon fields fields put" ". note note meta" ". notice notice notice";
+      padding: 4px 12px 4px 16px;
+    }
+    .entry-composer__row-icon svg { width: 18px; height: 18px; }
+    .entry-composer__textarea { min-height: 44px; padding: 10px 0; font-size: 16px; line-height: 24px; }
+    .entry-composer__reference-note textarea { min-height: 40px; padding: 8px 0; font-size: 16px; line-height: 23px; }
+    .entry-composer__submit { align-self: center; min-width: 56px; height: 40px; min-height: 40px; font-size: 14px; }
+  }
+}
+
+/* 色面が消える表示では、枠でフォーカスを示す */
+@media (forced-colors: active) {
+  .editor-page:not(.editor-page--seisho) .desk-host .entry-composer--desk[data-slot="word"]:focus-within {
+    outline: 2px solid Highlight;
+  }
+}
