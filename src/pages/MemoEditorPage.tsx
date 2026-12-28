@@ -16,6 +16,7 @@ import { ParagraphLinkDialog, OutlineParagraphLinkDialog } from "../components/P
 import {MemoActionsMenu} from "../components/MemoActionsMenu";
 import { readEditorDisplay, writeEditorDisplay } from "../lib/editorDisplayPreferences";
 import {fetchReferenceTitle} from "../lib/referenceTitle";
+import {createTitleSaver,type TitleSaver} from "../lib/titleSaver.js";
 import {useCloudMemos} from "../hooks/useCloudMemos";
 import {type MemoSyncMetaRow,getLinkHostname} from "../types/memo";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -284,9 +285,12 @@ export function MemoEditorPage() {
   const [title, setTitle] = useState("");
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const titleCaretTimersRef = useRef<number[]>([]);
+  const stopTitleCaretFix = () => titleCaretTimersRef.current.forEach((timer) => window.clearTimeout(timer));
   useEffect(() => () => titleCaretTimersRef.current.forEach((timer) => window.clearTimeout(timer)), []);
   // 画面を離れる直前にも、最新の入力値を判断できるようにする。
   const latestTitleRef = useRef(title);
+  /** いま開いているメモの、題名の保存。 */
+  const titleSaverRef = useRef<{ memoId: string; saver: TitleSaver } | null>(null);
   // The user clearing an auto-generated title is intentional, not an empty draft.
   const titleWasManuallyEditedRef = useRef(false);
   useEffect(() => { titleWasManuallyEditedRef.current = false; }, [memoId]);
@@ -628,6 +632,9 @@ export function MemoEditorPage() {
 
   useEffect(() => {
     if (!memo) return;
+    if (titleSaverRef.current?.memoId !== memo.id) {
+      titleSaverRef.current = { memoId: memo.id, saver: createTitleSaver(memo.title) };
+    } else if (!titleSaverRef.current.saver.accept(memo.title)) return;
     // Refreshes for other fields must not overwrite an actively edited title.
     if (document.activeElement === titleInputRef.current && latestTitleRef.current !== memo.title) return;
     latestTitleRef.current = memo.title;
@@ -695,6 +702,11 @@ export function MemoEditorPage() {
       const openingQuoteIndex = defaultTitle.indexOf("「");
 
       if (!input || openingQuoteIndex < 0) return;
+      // すでに題名を選んで書き直そうとしているときは、選択を外さない。
+      if (document.activeElement === input && input.selectionStart !== input.selectionEnd) {
+        setShouldFocusNewMemoTitle(false);
+        return;
+      }
 
       const caretPosition = openingQuoteIndex + 1;
       input.focus({ preventScroll: true });
@@ -702,11 +714,13 @@ export function MemoEditorPage() {
       setShouldFocusNewMemoTitle(false);
 
       // iPhone Safariはキーボード表示中にカーソルを末尾へ戻すことがある。
-      // 値が変わらず題にフォーカスがある間だけ、位置を直す。
+      // 値が変わらず題にフォーカスがあり、カーソルが末尾へ動かされた間だけ、位置を直す。
+      // 全選択や、自分で動かしたカーソルには触れない。
       titleCaretTimersRef.current.forEach((timer) => window.clearTimeout(timer));
       titleCaretTimersRef.current = [60, 180, 360, 560].map((delay) =>
         window.setTimeout(() => {
           if (input.value !== defaultTitle || document.activeElement !== input) return;
+          if (input.selectionStart !== defaultTitle.length || input.selectionEnd !== defaultTitle.length) return;
           input.setSelectionRange(caretPosition, caretPosition);
         }, delay),
       );
@@ -723,20 +737,14 @@ export function MemoEditorPage() {
 
   const saveTitle = useCallback(
     async (rawTitle: string) => {
-      if (!memo) return;
+      const saver = titleSaverRef.current?.saver;
+      if (!memo || !saver || titleSaverRef.current?.memoId !== memo.id) return;
 
       // An explicitly empty title must remain empty after blur, debounce and reload.
       const nextTitle = rawTitle.trim();
 
-      if (nextTitle === memo.title) {
-        if (latestTitleRef.current === rawTitle && nextTitle !== rawTitle) {
-          latestTitleRef.current = nextTitle;
-          setTitle(nextTitle);
-        }
-        return;
-      }
-
-      await updateTitle({ title: nextTitle });
+      // memo.title は保存中だと古い。最後に頼んだ題名と比べる。
+      await saver.save(nextTitle, (value) => updateTitle({ title: value }));
       // A delayed save must not replace what the user typed in the meantime.
       if (latestTitleRef.current === rawTitle) {
         latestTitleRef.current = nextTitle;
@@ -767,8 +775,8 @@ export function MemoEditorPage() {
 
     const currentMemo = latestMemoRef.current;
     if (titleWasManuallyEditedRef.current) {
-      if (currentMemo && currentMemo.title !== latestTitleRef.current.trim()) {
-        await updateTitle({ title: latestTitleRef.current.trim() });
+      if (currentMemo) {
+        await titleSaverRef.current?.saver.save(latestTitleRef.current.trim(), (value) => updateTitle({ title: value }));
       }
       return false;
     }
@@ -817,8 +825,8 @@ export function MemoEditorPage() {
 
       const currentMemo = latestMemoRef.current;
       if (titleWasManuallyEditedRef.current) {
-        if (currentMemo && currentMemo.title !== latestTitleRef.current.trim()) {
-          void memoRepository.updateMemo(draftMemoId, { title: latestTitleRef.current.trim() });
+        if (currentMemo) {
+          void titleSaverRef.current?.saver.save(latestTitleRef.current.trim(), (value) => memoRepository.updateMemo(draftMemoId, { title: value }));
         }
         return;
       }
@@ -1501,7 +1509,9 @@ export function MemoEditorPage() {
         <div className="editor-header__title">
           <input ref={titleInputRef} className="memo-title-input" aria-label="メモのタイトル" value={title}
             onChange={e=>{titleWasManuallyEditedRef.current=true;latestTitleRef.current=e.target.value;setTitle(e.target.value)}}
+            onPointerDown={stopTitleCaretFix}
             onKeyDown={e=>{
+              stopTitleCaretFix();
               // 変換確定のEnterは題の確定に使わない。フォーカスは同期で移し、iOSのキーボードを閉じさせない。
               if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229||e.key==='Process'||e.key!=='Enter')return;
               e.preventDefault();
