@@ -1,7 +1,7 @@
 import { ParagraphMarkdownPreview } from "./ParagraphMarkdown";
 import {withViewTransition, waitForCreatedEntry} from "../lib/viewTransition";
 import {flushSync} from "react-dom";
-import { NoteIcon, LinkIcon, TagIcon } from "./icons";
+import { NoteIcon, LinkIcon, TagIcon, OpenIcon, PlusIcon } from "./icons";
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -116,12 +116,15 @@ type MetaPicker = "note" | "link" | "tag" | null;
 
 
 
+/** 1件置けたときの知らせ。参考URLの欄では、置いた行の色で見せ、読み上げだけに残す。 */
+const REFERENCE_SAVED_NOTICE = "保存しました。";
+
 /** 書き口の案内は、いる欄と画面の大きさで変える。 */
 const DESK_PLACEHOLDER: Record<"pc" | "mobile", Record<EntryKind, string>> = {
   pc: {
     sentence: "書く(Enterで次の行・Tabで字下げ)",
     paragraph: "段落を書く(Ctrl+Enterで置く)",
-    word: "URLを貼る(どこで貼っても入ります)",
+    word: "URLを貼る",
   },
   mobile: {
     sentence: "書く(Enterで次の行)",
@@ -675,7 +678,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
         else await create();
         onPlaced?.(kind, createdId);
         // 「保存しました。」は参考URLの欄にいるときだけ。ほかの欄では、置いた行が見えれば足りる。
-        setReferenceNotice(isReferenceUrl && slot === "word" ? "保存しました。" : null);
+        setReferenceNotice(isReferenceUrl && slot === "word" ? REFERENCE_SAVED_NOTICE : null);
         // 作成側で旧下書きを消す。続きがあれば削除後に改めて保存する。
         if (latestValueRef.current.trim()) {
           markDraftEdited();
@@ -1048,6 +1051,9 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
       scheduleParagraphTextareaResize();
     };
 
+    /** 参考URLの欄では、書き口を一覧の先頭行として見せる。 */
+    const isReferenceRow = isDesk && slot === "word";
+
     const commonProps = {
       value,
       disabled: disabled || isSubmitting,
@@ -1106,6 +1112,11 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
               <button type="button" aria-label="字上げ" title="字上げ" onClick={() => { onCaretOutdent?.(); inputRef.current?.focus({ preventScroll: true }); }}>↰</button>
               <button type="button" aria-label="字下げ" title="字下げ" onClick={() => { onCaretIndent?.(); inputRef.current?.focus({ preventScroll: true }); }}>↳</button>
             </div>
+          ) : null}
+          {isReferenceRow ? (
+            <span className="entry-composer__row-icon" aria-hidden="true">
+              {value.trim() ? <OpenIcon /> : <PlusIcon />}
+            </span>
           ) : null}
           {isDesk ? (
             <div className="entry-composer__desk-fields">
@@ -1199,8 +1210,8 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
               onKeyDown={handleReferenceNoteKeyDown}
               onCompositionStart={handleCompositionStart}
               onCompositionEnd={handleCompositionEnd}
-              rows={2}
-              placeholder="残す理由や、あとで使いたいポイントをひとこと"
+              rows={isReferenceRow ? 1 : 2}
+              placeholder={isReferenceRow ? "備考（任意）" : "残す理由や、あとで使いたいポイントをひとこと"}
               aria-label="参考URLの備考（任意）"
               aria-keyshortcuts="Control+Enter Meta+Enter"
             />
@@ -1211,7 +1222,7 @@ export const EntryComposer = forwardRef<EntryComposerHandle, EntryComposerProps>
           <div
             className={`entry-composer__reference-notice ${
               linkError ? "entry-composer__reference-notice--error" : ""
-            }`}
+            } ${!linkError && referenceNotice === REFERENCE_SAVED_NOTICE ? "entry-composer__reference-notice--saved" : ""}`}
             role={linkError ? "alert" : "status"}
           >
             <span>{linkError ?? referenceNotice}</span>

@@ -100,4 +100,54 @@ try {
     await context.close();
     console.log('OK mobile: add / selection / toolbar / popup-safe UI');
   }
+  // 書き口は一覧の先頭行。題名と左端・文字サイズが揃い、備考とタグが列の中で使える。
+  for (const width of [1920, 1366, 1024, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: 820 }, locale: 'ja-JP' });
+    context.setDefaultTimeout(10000);
+    await context.route('**/api/link-preview**', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: '{"title":"検証用URLタイトル"}',
+    }));
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByRole('button', { name: /新しいメモ/ }).first().click();
+    await page.waitForURL(/\/memos\//);
+    const desk = page.locator('.entry-composer--desk[data-slot="word"]');
+    if (width < 920) await page.getByRole('tab', { name: /^参考URL/ }).click();
+    else {
+      await page.locator('.entry-composer--desk').first().waitFor();
+      await page.keyboard.press('Control+Shift+3');
+    }
+    await desk.waitFor();
+    const input = desk.locator('.entry-composer__textarea');
+    const note = desk.getByLabel('参考URLの備考（任意）');
+    assert.equal(await note.isVisible(), false, 'URLを書くまで備考は出さない');
+    assert.equal(await desk.evaluate(e => getComputedStyle(e).borderLeftWidth), '0px', '左の線がない');
+    await input.fill('https://example.com/a/very/long/path/that/does/not/fit/in/one/row/of/the/column');
+    await note.waitFor();
+    assert.ok((await input.boundingBox()).height <= 46, '長いURLも1行');
+    assert.ok((await note.boundingBox()).width >= 60, `備考に書ける幅がある (${width}px)`);
+    await note.fill('あとで引く');
+    await desk.getByRole('button', { name: 'タグを付ける' }).click();
+    const popover = await page.locator('.entry-composer__tag-popover').boundingBox();
+    const column = await page.locator('.entry-column--word').boundingBox();
+    assert.ok(popover.x >= column.x - 1 && popover.x + popover.width <= column.x + column.width + 1, 'タグの入力が列で切れない');
+    await page.getByLabel('項目タグ', { exact: true }).fill('後日');
+    await page.keyboard.press('Enter');
+    await desk.getByRole('button', { name: '置く', exact: true }).click();
+    const row = page.locator('.entry-column--word .entry-item--reference-url').first();
+    await row.waitFor();
+    assert.match(await row.innerText(), /あとで引く/, '備考が保存される');
+    assert.equal(await input.inputValue(), '', '置いたら書き口が空く');
+    if (width > 920) {
+      const title = row.locator('.entry-item__content-text');
+      assert.ok(Math.abs((await title.boundingBox()).x - (await input.boundingBox()).x) <= 1, '題名と左端が揃う');
+      const size = e => getComputedStyle(e).fontSize;
+      assert.equal(await input.evaluate(size), await title.evaluate(size), '題名と文字サイズが揃う');
+    } else {
+      assert.equal(await input.evaluate(e => getComputedStyle(e).fontSize), '16px', 'スマホは拡大を防ぐ16px');
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '横にはみ出さない');
+    await context.close();
+    console.log(`OK first row ${width}: align / one line / note / tag / place`);
+  }
 } finally { await browser.close(); }
